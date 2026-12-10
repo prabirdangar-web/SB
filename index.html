@@ -735,6 +735,7 @@
         <a href="#tab-ropa19" title="ROPA-2019"><i>&#128215;</i><b>R-19</b></a>
         <a href="#tab-leave" title="Leave Account"><i>&#128467;</i><b>Leave</b></a>
         <a href="#tab-cas" title="CAS Documents (10/18/20 Years)"><i>&#127894;</i><b>CAS</b></a>
+        <a href="#tab-postfacto" title="Post-Facto Approval of IPF (ROPA-90/98/09/19)"><i>&#9878;</i><b>Post-Facto</b></a>
         <a href="#tab-servicebook" title="Service Book"><i>&#128214;</i><b>S.Book</b></a>
         <a href="#tab-newsb" title="New Service Book Generation"><i>&#128196;</i><b>New SB</b></a>
     </nav>
@@ -1573,6 +1574,74 @@
     </div>
     <div id="casDocStatus" style="margin-top:8px;font-size:.85rem;font-weight:600;"></div>
     <div id="casDocPreview" style="margin-top:16px;"></div>
+
+    <h3 id="tab-postfacto" style="margin-top:40px;border-top:3px solid var(--secondary-color);padding-top:20px;">6A. Post-Facto Approval of Initial Pay Fixation (ROPA-90 / 98 / 09 / 19)</h3>
+    <div class="output-box" style="background-color:#fef3c7;border-left-color:#d97706;">
+        For staff whose <strong>initial pay fixation (IPF)</strong> was never submitted to the D.I. Office at the proper time. Staff name, designation, school, sex, qualification, HOI status, governance type (Administrator / Managing Committee), D.I. office and joining / option dates, scales and initial pay are all pulled <strong>automatically</strong> from the Staff Profile and the ROPA-90 / 98 / 09 / 19 sections above. Generates: (1) Cause-of-Delay / Prayer letter, (2) HOI Report, (3) Administrator Order <em>or</em> Managing Committee Resolution (as selected under "School Governance" in Section 6), (4) Forwarding (F) Letter to the D.I. with enclosure check list.
+    </div>
+    <div class="grid-inputs">
+        <div class="form-group">
+            <label>IPF to be regularised under</label>
+            <select id="pfRegime" onchange="pfRegimeChanged()">
+                <option value="90">ROPA-1990</option>
+                <option value="98" selected>ROPA-1998</option>
+                <option value="09">ROPA-2009</option>
+                <option value="19">ROPA-2019</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Date of Joining (this school)</label>
+            <input type="date" id="pfJoin">
+        </div>
+        <div class="form-group">
+            <label>IPF effective date (w.e.f.)</label>
+            <input type="date" id="pfEff">
+        </div>
+        <div class="form-group" style="grid-column:span 2;">
+            <label>Govt. Memo / G.O. under which IPF is to be approved</label>
+            <input type="text" id="pfMemo">
+        </div>
+    </div>
+    <div class="grid-inputs">
+        <div class="form-group" style="grid-column:span 2;">
+            <label>Revised / IPF Scale of Pay (without "Rs.")</label>
+            <input type="text" id="pfScale">
+        </div>
+        <div class="form-group">
+            <label>Initial Basic Pay fixed (Rs.)</label>
+            <input type="text" id="pfPay">
+        </div>
+    </div>
+    <div class="grid-inputs">
+        <div class="form-group">
+            <label>Earlier regime (blank = none)</label>
+            <input type="text" id="pfPrevLab" placeholder="e.g. ROPA-90">
+        </div>
+        <div class="form-group" style="grid-column:span 2;">
+            <label>Earlier-regime Scale of Pay</label>
+            <input type="text" id="pfPrevScale">
+        </div>
+        <div class="form-group">
+            <label>Earlier-regime Basic Pay (Rs.)</label>
+            <input type="text" id="pfPrevPay">
+        </div>
+    </div>
+    <div class="grid-inputs">
+        <div class="form-group" style="grid-column:span 2;">
+            <label>Appointment approval on record (D.I. Memo No. &amp; Date) &mdash; optional</label>
+            <input type="text" id="pfDiAppr" placeholder="e.g. D.I./S(SE), Bankura Memo No. 369/S, dated 03-02-1999">
+        </div>
+        <div class="form-group" style="grid-column:span 2;">
+            <label>Cause of delay</label>
+            <input type="text" id="pfCause" value="a misapprehension on the part of the School Authority of the said school at the relevant time">
+        </div>
+    </div>
+    <div class="btn-group" style="margin-top:10px;">
+        <button type="button" class="btn-add" style="background:#0369a1;" onclick="pfPull(true)">&#8635; Pull from Staff Profile</button>
+        <button type="button" class="btn-generate" onclick="pfGenerate()">Generate Post-Facto Documents</button>
+    </div>
+    <div id="pfStatus" style="margin-top:8px;font-size:.85rem;font-weight:600;"></div>
+    <div id="pfPreview" style="margin-top:16px;"></div>
 
     <h3 id="tab-newsb" style="margin-top:40px;border-top:3px solid var(--secondary-color);padding-top:20px;">7. New SB &mdash; Service Book Page (auto from Pay Tables)</h3>
     <div class="output-box" style="background-color:#eff6ff;border-left-color:#1d4ed8;">
@@ -6711,6 +6780,208 @@ armDashboardAutoSave();
 </script>
 
 <script>document.addEventListener('DOMContentLoaded', casInitDefaultStaffData);</script>
+
+<script>
+/* ===== 6A. Post-Facto Approval of Initial Pay Fixation (ROPA-90/98/09/19) ===== */
+(function () {
+    const $ = id => document.getElementById(id);
+    const val = id => ($(id) ? $(id).value : '');
+    const on = id => !!($(id) && $(id).checked);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const RN = { '90': 'ROPA-1990', '98': 'ROPA-1998', '09': 'ROPA-2009', '19': 'ROPA-2019' };
+    const MEMO = {
+        '90': 'Memorandum No. ________ dt. ________ (ROPA-1990)',
+        '98': 'Memorandum No. 25-SE(B) dt. 12.02.99',
+        '09': 'G.O. No. 46-SE(B) dated 27.02.2009',
+        '19': 'G.O. No. 437-SE(P&B)/SL/5S-408/19, dated 13.12.2019'
+    };
+    const BL = '________';
+    const fmt = iso => { if (!iso) return BL; const p = String(iso).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : iso; };
+    const rs = n => { n = String(n == null ? '' : n).replace(/,/g, '').trim(); return n ? 'Rs. ' + n + '/-' : 'Rs. ' + BL + '/-'; };
+    const sc = s => s ? 'Rs. ' + String(s).replace(/^Rs\.?\s*/i, '') : 'Rs. ' + BL;
+
+    function ladderToScale(a) {
+        const out = [a[0]]; let i = 1;
+        while (i < a.length) {
+            const inc = a[i] - a[i - 1]; let j = i;
+            while (j + 1 < a.length && a[j + 1] - a[j] === inc) j++;
+            out.push(inc, a[j]); i = j + 1;
+        }
+        return out.join('-');
+    }
+    function optText(id) {
+        const s = $(id); if (!s || s.selectedIndex < 0) return '';
+        const m = s.options[s.selectedIndex].text.match(/\(([^)]*)\)/);
+        return m ? m[1] : '';
+    }
+    function scale90() { return optText('ropa90Scale'); }
+    function scale98() {
+        const k = val('ropa98Scale');
+        try { if (typeof matrixData98 !== 'undefined' && matrixData98[k]) return ladderToScale(matrixData98[k]); } catch (e) {}
+        return optText('ropa98Scale');
+    }
+    const first = a => (a && a.length ? a[0] : null);
+    const last = a => (a && a.length ? a[a.length - 1] : null);
+
+    window.pfRegimeChanged = function () {
+        $('pfMemo').value = MEMO[$('pfRegime').value];
+        pfPull(true);
+    };
+
+    window.pfPull = function (force) {
+        const r = val('pfRegime');
+        if (!window.CAS_dataReady) { try { processFixationTimeline(); } catch (e) {} }
+        const doj = val('doj');
+        let eff = '', scale = '', pay = '', pLab = '', pScale = '', pPay = '';
+        if (r === '90') {
+            eff = val('ropa90StartDate') || doj; scale = scale90(); pay = val('ropa90BasicPay');
+        } else if (r === '98') {
+            eff = val('ropa98OptionDate') || doj; scale = scale98(); pay = val('ropa98BasicPay');
+            if (on('enableRopa90')) { pLab = 'ROPA-90'; pScale = scale90(); pPay = val('ropa90BasicPay'); }
+        } else if (r === '09') {
+            eff = val('ropa09OptionDate');
+            const f = first(window.CAS_ropa09Rows);
+            scale = f ? f.scaleStr : ('Pay Band + Grade Pay ' + val('ropa09GradePay'));
+            pay = f ? f.basicDisplay : val('ropa09BandPay');
+            if (on('enableRopa98')) { const l = last(window.CAS_ropa98Rows); pLab = 'ROPA-98'; pScale = scale98(); pPay = l ? l.basicDisplay : val('ropa98BasicPay'); }
+        } else {
+            eff = val('ropa19OptionDate');
+            const f = first(window.CAS_ropa19Rows);
+            scale = f ? f.scaleStr : ''; pay = f ? f.basicDisplay : '';
+            if (on('enableRopa09')) { const l = last(window.CAS_ropa09Rows); pLab = 'ROPA-09'; pScale = l ? l.scaleStr : ''; pPay = l ? l.basicDisplay : ''; }
+        }
+        const set = (id, v) => { const e = $(id); if (e && (force || !e.value)) e.value = v == null ? '' : v; };
+        set('pfJoin', val('casDojCurrentSchool') || doj);
+        set('pfEff', eff); set('pfScale', String(scale || '').replace(/^Rs\.?\s*/i, '')); set('pfPay', pay);
+        set('pfPrevLab', pLab); set('pfPrevScale', String(pScale || '').replace(/^Rs\.?\s*/i, '')); set('pfPrevPay', pPay);
+        set('pfMemo', MEMO[r]);
+        const ap = val('casApprovalNo');
+        if (ap) set('pfDiAppr', 'D.I./S(SE), ' + (val('casDistrict') || '') + ' Memo No. ' + ap);
+        const st = $('pfStatus'); if (st && force) { st.style.color = '#065f46'; st.textContent = 'Pulled from Staff Profile / ' + RN[r] + ' section. Edit any field if needed, then generate.'; }
+    };
+
+    window.pfGenerate = function () {
+        const r = val('pfRegime');
+        if (!val('pfScale') || !val('pfPay') || !val('pfEff')) pfPull(false);
+        const st = $('pfStatus');
+        const name = val('staffName') || BL, desig = val('designation') || BL, school = val('schoolName') || BL;
+        const addr = val('casSchoolAddress'), district = val('casDistrict') || BL;
+        const qual = val('casQualification');
+        const male = val('casSex') !== 'F';
+        const sri = male ? 'Shri' : 'Smt.', heShe = male ? 'he' : 'she', hisHer = male ? 'his' : 'her', himHer = male ? 'him' : 'her';
+        const hoi = val('casHoiStatus') || 'Headmaster';
+        const isMc = val('casGovType') === 'MC';
+        const diOffice = (val('casDiOffice') || 'District Inspector of Schools (S.E.),').replace(/,\s*$/, '');
+        const resNo = val('casResolutionNo');
+        const join = fmt(val('pfJoin')), eff = fmt(val('pfEff'));
+        const memo = val('pfMemo') || MEMO[r];
+        const rn = RN[r];
+        const revised = r !== '90';
+        const scaleWord = revised ? 'revised Scale of Pay' : 'Scale of Pay';
+        const pLab = val('pfPrevLab'), hasPrev = !!(pLab && (val('pfPrevScale') || val('pfPrevPay')));
+        const cause = val('pfCause') || 'a misapprehension on the part of the School Authority';
+        const diAppr = val('pfDiAppr');
+        const you = `${sri} ${esc(name)}`;
+
+        /* shared factual narrative */
+        let facts;
+        if (r === '90' || !hasPrev) {
+            facts = `${you} joined the post of ${esc(desig)} in this school w.e.f. ${join} with initial Basic Pay of ${rs(val('pfPay'))} in the ${scaleWord} of ${sc(val('pfScale'))} in terms of ${rn}.`;
+        } else {
+            facts = `${you} joined the post of ${esc(desig)} in this school w.e.f. ${join} with initial Basic Pay of ${rs(val('pfPrevPay'))} in the Scale of Pay of ${sc(val('pfPrevScale'))} in terms of ${esc(pLab)}. Subsequently, due to the revision of pay as per ${rn}, the initial Basic Pay of ${rs(val('pfPay'))} was allowed to ${himHer} w.e.f. ${eff} in the ${scaleWord} of ${sc(val('pfScale'))}.`;
+        }
+        const omission = `due to ${esc(cause)}, the fixation of initial pay ${revised ? 'in the revised scale ' : ''}under ${esc(memo)} was not submitted for approval of the concerned D.I. Office at the relevant time`;
+        const subjectCore = `post-facto approval of fixation of initial pay ${revised ? 'in the Revised Scale ' : ''}under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, ${esc(school)}`;
+        const memoLine = `<table style="width:100%;border-collapse:collapse;margin:4px 0 10px;"><tr><td>Memo No.: ${BL}${BL}</td><td style="text-align:right;">Date: ${BL}${BL}</td></tr></table>`;
+        const sign = (who) => `<p style="text-align:right;margin-top:40px;">_ _ _ _ _ _ _ _ _ _ _ _ _<br>${who}</p>`;
+        const toDI = `<p>To<br>The ${esc(diOffice)} ${esc(district)}.<br>Post &amp; District: ${esc(district)}.</p>`;
+
+        /* 1. Cause of delay / prayer */
+        const d1 = `
+            <div class="cas-letterhead-space"></div>
+            ${toDI}
+            <p>Through: The ${esc(hoi)}, ${esc(school)}</p>
+            <p class="cas-subject-line"><strong>Subject:</strong> Cause of delay for prayer / submission of relevant papers regarding approval of Initial Pay Fixation (IPF) under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, ${esc(school)}.</p>
+            <p>Sir,</p>
+            <p style="text-align:justify;">I beg to inform you that I, ${you}${qual ? ', ' + esc(qual) + ',' : ''} presently serving as ${esc(desig)} of ${esc(school)}${addr ? ' (' + esc(addr) + ')' : ''}, respectfully submit the following for kind consideration and for forwarding the matter to the District Inspector of Schools (Secondary Education), ${esc(district)}.</p>
+            <p style="text-align:justify;">${facts}${diAppr ? ' In this connection, ' + esc(diAppr) + ' is available on record.' : ''}</p>
+            <p style="text-align:justify;">However, ${omission}. Hence, the Initial Pay Fixation (IPF) under ${rn} is being submitted for your kind post-facto approval and for taking necessary steps from your end. Please arrange and do the needful to oblige.</p>
+            <p>With thanks.</p>
+            <p style="text-align:right;margin-top:40px;">Yours faithfully,<br><br>_ _ _ _ _ _ _ _ _ _ _ _ _<br>${esc(name)}<br>${esc(desig)}</p>`;
+
+        /* 2. HOI report */
+        const d2 = `
+            <p style="text-align:center;font-weight:bold;text-decoration:underline;">HOI REPORT</p>
+            ${memoLine}
+            <p style="text-align:justify;">With reference to the representation submitted by ${you}, ${esc(desig)} of this institution, the available school records, service books, and past establishment files have been thoroughly examined and verified. It appears from the records that ${facts}</p>
+            <p style="text-align:justify;">It is further placed on record that ${omission}. As this administrative omission has created an anomaly requiring rectification, the entire matter has been reviewed.</p>
+            <p style="text-align:justify;">The relevant service book extracts, historical appointment particulars, and initial pay fixation documents are compiled herewith. The complete proposal is hereby placed before the competent authority for taking necessary administrative steps to obtain post-facto approval of the initial pay fixation from the District Inspector of Schools (Secondary Education), ${esc(district)}.</p>
+            ${sign(esc(hoi) + '<br>' + esc(school))}`;
+
+        /* 3. Administrator Order / MC Resolution */
+        const authority = isMc ? 'Managing Committee' : 'Administrator';
+        const d3 = isMc ? `
+            <p style="text-align:center;font-weight:bold;text-decoration:underline;">MANAGING COMMITTEE RESOLUTION</p>
+            <table style="width:100%;border-collapse:collapse;margin:4px 0 10px;"><tr><td>Resolution No.: ${BL}${BL}</td><td style="text-align:right;">Date: ${BL}${BL}</td></tr></table>
+            <p style="text-align:justify;">The representation submitted by ${you}, ${esc(desig)} of this school, praying for post-facto approval of ${hisHer} initial pay fixation ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}, along with the verification report furnished by the ${esc(hoi)}, was placed before and comprehensively examined by the Managing Committee.</p>
+            <p style="text-align:justify;">It is established from the records that ${facts} It is also evident that ${omission}.</p>
+            <p style="text-align:justify;">After due deliberation, the Managing Committee unanimously <strong>resolves</strong> to approve the proposal in order to rectify this past omission and regularize the service records of the teacher, and authorises the ${esc(hoi)} to compile all relevant service records, original service book, joining letter, fixation forms and supporting papers, and to forward the complete proposal to the District Inspector of Schools (Secondary Education), ${esc(district)}, for necessary post-facto approval.</p>
+            ${sign('Secretary / President, Managing Committee<br>' + esc(school))}` : `
+            <p style="text-align:center;font-weight:bold;text-decoration:underline;">ADMINISTRATOR ORDER</p>
+            ${memoLine}
+            <p style="text-align:justify;">The representation submitted by ${you}, ${esc(desig)} of this school, praying for post-facto approval of ${hisHer} initial pay fixation ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}, along with the verification report furnished by the ${esc(hoi)}, has been comprehensively examined in this office.</p>
+            <p style="text-align:justify;">It is established from historical records that ${facts} It is also evident that ${omission}.</p>
+            <p style="text-align:justify;">In order to rectify this past omission and regularize the service records of the teacher through proper administrative channels, the ${esc(hoi)} is hereby directed to take immediate necessary steps. The ${esc(hoi)} must compile all relevant historical service records, original service book, joining letter, fixation forms, and supporting papers, and complete all procedural formalities without delay. Upon completion of these formalities, the ${esc(hoi)} is instructed to place the complete proposal before the undersigned for formal forwarding to the District Inspector of Schools (Secondary Education), ${esc(district)}, for necessary post-facto approval.</p>
+            ${sign('Administrator<br>' + esc(school))}`;
+
+        /* 4. F letter (forwarding letter to DI) + enclosures */
+        const annex = r === '98' ? 'ANNEXURE-VIII (In Triplicate) - ROPA-98 Fixation Form.' : `Initial Pay Fixation Form under ${rn} (In Triplicate).`;
+        const encl = ['Check List', 'Forwarding Letter.', 'Application of the Incumbent.', 'Attested Photocopy of All Approvals',
+            'Updated Pay Structure from the 1st date of Joining in Service', 'Copy of Service Book (Up to date)',
+            'Attested Photocopy of All IPF (ROPA-09 &amp; 19).', 'Salary Requisition / Pay slip / Acquittance Roll on Date of option.',
+            isMc ? 'HOI Report &amp; Managing Committee Resolution' : 'HOI Report &amp; Administrator Order', annex, 'Letter regarding submission / prayer in delay.'];
+        const d4 = `
+            <div class="cas-letterhead-space"></div>
+            ${toDI}
+            <p class="cas-subject-line"><strong>Subject:</strong> Proposal for ${subjectCore}.</p>
+            <p>Sir,</p>
+            <p style="text-align:justify;">I am forwarding herewith the representation of ${you}, ${esc(desig)} of ${esc(school)}, along with the verification report of the Head of the Institution, office endorsement, service book extracts, and necessary fixation forms, for your kind consideration and accord of post-facto approval${resNo ? ', as empowered by ' + (isMc ? 'Resolution' : 'Administrator Order') + ' No. ' + esc(resNo) : ''}.</p>
+            <p style="text-align:justify;">It is placed on record that ${facts.replace(' in this school w.e.f.', ' in the said school w.e.f.')} However, ${omission}.</p>
+            <p style="text-align:justify;">As the matter pertains to a past administrative omission which requires post-facto regularization, the complete set of documents has been thoroughly scrutinized at the school level. You are therefore requested to kindly examine the original records and accord necessary post-facto approval to the fixation of initial pay ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, so that ${hisHer} legitimate pay structure may be formally regularized.</p>
+            <p style="text-align:right;margin-top:30px;">Yours faithfully,<br><br>_ _ _ _ _ _ _ _ _ _ _ _ _<br>${esc(hoi)}<br>${esc(school)}</p>
+            <p style="margin-top:14px;"><strong>Enclosures:</strong></p>
+            <table style="width:100%;border-collapse:collapse;">${encl.map((x, i) => `<tr><td style="border:1px solid #000;padding:4px;text-align:center;width:8%;">${i + 1}</td><td style="border:1px solid #000;padding:4px;">${x}</td><td style="border:1px solid #000;padding:4px;text-align:center;width:10%;">&#9744;</td></tr>`).join('')}</table>`;
+
+        const docs = [
+            { title: 'Cause of Delay / Prayer for Post-Facto Approval (Staff → D.I. through HOI)', body: d1 },
+            { title: 'HOI Report', body: d2 },
+            { title: isMc ? 'Managing Committee Resolution' : 'Administrator Order', body: d3 },
+            { title: 'Forwarding (F) Letter to the District Inspector of Schools + Enclosures', body: d4 }
+        ];
+        window._pfDocs = docs;
+        st.style.color = '#065f46';
+        st.textContent = `Post-facto set for ${rn} generated: ${docs.length} documents (${isMc ? 'Managing Committee Resolution' : 'Administrator Order'}).`;
+        $('pfPreview').innerHTML = `<div class="btn-group" style="margin-bottom:12px;"><button type="button" class="btn-print" onclick="pfPrintAll()">Print All ${docs.length} Documents</button></div>` +
+            docs.map((d, i) => `<div style="border:1px solid #cbd5e1;border-radius:8px;padding:18px 22px;margin-bottom:16px;background:#fff;font-family:'Times New Roman',Times,serif;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+                    <strong style="font-family:Arial,sans-serif;font-size:.9rem;color:#1e3a8a;">${i + 1}. ${d.title}</strong>
+                    <button type="button" class="btn-print" style="padding:5px 12px;font-size:.75rem;" onclick="pfPrintOne(${i})">Print</button>
+                </div>
+                <div style="font-size:.92rem;line-height:1.55;">${d.body}</div></div>`).join('');
+    };
+
+    window.pfPrintOne = function (i) {
+        const d = window._pfDocs && window._pfDocs[i]; if (!d) return;
+        casPrintWindowShell(`<div class="cas-doc-page">${d.body}</div>`, d.title, false, false);
+    };
+    window.pfPrintAll = function () {
+        const docs = window._pfDocs || []; if (!docs.length) return;
+        casPrintWindowShell(docs.map(d => `<div class="cas-doc-page">${d.body}</div>`).join(''), 'Post-Facto Approval Documents', false, false);
+    };
+    document.addEventListener('DOMContentLoaded', function () { if ($('pfMemo') && !$('pfMemo').value) $('pfMemo').value = MEMO[$('pfRegime').value]; });
+})();
+</script>
+
 
 <script>
 /* Compact dashboard: collapsible sections + nav */
