@@ -1577,7 +1577,7 @@
 
     <h3 id="tab-postfacto" style="margin-top:40px;border-top:3px solid var(--secondary-color);padding-top:20px;">6A. Post-Facto Approval of Initial Pay Fixation (ROPA-90 / 98 / 09 / 19)</h3>
     <div class="output-box" style="background-color:#fef3c7;border-left-color:#d97706;">
-        For staff whose <strong>initial pay fixation (IPF)</strong> was never submitted to the D.I. Office at the proper time. Staff name, designation, school, sex, qualification, HOI status, governance type (Administrator / Managing Committee), D.I. office and joining / option dates, scales and initial pay are all pulled <strong>automatically</strong> from the Staff Profile and the ROPA-90 / 98 / 09 / 19 sections above. Generates: (1) Cause-of-Delay / Prayer letter, (2) HOI Report, (3) Administrator Order <em>or</em> Managing Committee Resolution (as selected under "School Governance" in Section 6), (4) Forwarding (F) Letter to the D.I. with enclosure check list.
+        For staff whose <strong>initial pay fixation (IPF)</strong> was never submitted to the D.I. Office at the proper time. Staff name, designation, school, sex, qualification, HOI status, governance type, D.I. office, joining / option dates, scales, initial pay and the <strong>Prior School Service History</strong> (Section 6) are pulled <strong>automatically</strong>. Generates 5 documents: (1) <strong>Application of the Incumbent</strong> &rarr; Administrator / Managing Committee <em>through the HOI</em>, (2) <strong>HOI Report</strong>, (3) <strong>Administrator Order</strong> or <strong>Managing Committee Resolution</strong>, (4) <strong>Declaration of Cause of Delay made by the HOI</strong> &rarr; D.I., (5) <strong>Forwarding (F) Letter</strong> to the D.I. with enclosure check list. If the staff served more than one school, the <strong>full service history of all schools is written into every document</strong> and you can choose to apply from the <strong>present</strong> or a <strong>previous</strong> school. After generation, open the <strong>Editable Proforma</strong> (separate page, Word-style editing) to adjust any wording before printing / saving as .doc.
     </div>
     <div class="grid-inputs">
         <div class="form-group">
@@ -1590,7 +1590,7 @@
             </select>
         </div>
         <div class="form-group">
-            <label>Date of Joining (this school)</label>
+            <label>Date of Joining (selected school)</label>
             <input type="date" id="pfJoin">
         </div>
         <div class="form-group">
@@ -1600,6 +1600,19 @@
         <div class="form-group" style="grid-column:span 2;">
             <label>Govt. Memo / G.O. under which IPF is to be approved</label>
             <input type="text" id="pfMemo">
+        </div>
+    </div>
+    <div id="pfSchoolBox" class="grid-inputs" style="display:none;background:#f0f9ff;border:1px dashed #0369a1;border-radius:8px;padding:10px;margin-bottom:8px;">
+        <div class="form-group" style="grid-column:span 2;">
+            <label>Apply post-facto approval from (staff has served more than one school)</label>
+            <select id="pfSchoolSel" onchange="pfSchoolChanged()" onfocus="pfSyncSchools()"></select>
+        </div>
+        <div class="form-group">
+            <label>District of selected school (D.I. office)</label>
+            <input type="text" id="pfSchoolDist" placeholder="auto from school address">
+        </div>
+        <div class="form-group" style="grid-column:1/-1;font-size:.78rem;color:#475569;">
+            Choose <b>Present school</b> if the present school authority is submitting the IPF, or a <b>Previous school</b> if the IPF was omitted there and that school's authority / HOI will process it. The <b>complete history of all schools</b> is included in all documents either way.
         </div>
     </div>
     <div class="grid-inputs">
@@ -1632,7 +1645,7 @@
             <input type="text" id="pfDiAppr" placeholder="e.g. D.I./S(SE), Bankura Memo No. 369/S, dated 03-02-1999">
         </div>
         <div class="form-group" style="grid-column:span 2;">
-            <label>Cause of delay</label>
+            <label>Cause of delay (declared by the HOI)</label>
             <input type="text" id="pfCause" value="a misapprehension on the part of the School Authority of the said school at the relevant time">
         </div>
     </div>
@@ -6782,7 +6795,10 @@ armDashboardAutoSave();
 <script>document.addEventListener('DOMContentLoaded', casInitDefaultStaffData);</script>
 
 <script>
-/* ===== 6A. Post-Facto Approval of Initial Pay Fixation (ROPA-90/98/09/19) ===== */
+/* ===== 6A. Post-Facto Approval of Initial Pay Fixation (ROPA-90/98/09/19) — v2 =====
+   v2: (1) Application of the incumbent -> Administrator/MC through HOI, (2) HOI-authored declaration of delay,
+       (3) full multi-school service history in every document, (4) apply from PRESENT or PREVIOUS school,
+       (5) generated set opens in a separate, editable Word-style proforma page. */
 (function () {
     const $ = id => document.getElementById(id);
     const val = id => ($(id) ? $(id).value : '');
@@ -6799,6 +6815,9 @@ armDashboardAutoSave();
     const fmt = iso => { if (!iso) return BL; const p = String(iso).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : iso; };
     const rs = n => { n = String(n == null ? '' : n).replace(/,/g, '').trim(); return n ? 'Rs. ' + n + '/-' : 'Rs. ' + BL + '/-'; };
     const sc = s => s ? 'Rs. ' + String(s).replace(/^Rs\.?\s*/i, '') : 'Rs. ' + BL;
+    const pad = n => String(n).padStart(2, '0');
+    const isoOf = d => (d instanceof Date && !isNaN(d)) ? d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) : '';
+    const plusDay = d => { const x = new Date(d); x.setDate(x.getDate() + 1); return x; };
 
     function ladderToScale(a) {
         const out = [a[0]]; let i = 1;
@@ -6823,12 +6842,58 @@ armDashboardAutoSave();
     const first = a => (a && a.length ? a[0] : null);
     const last = a => (a && a.length ? a[a.length - 1] : null);
 
+    /* ---------- schools served: previous ones (Section 6 prior-school list) + present ---------- */
+    function allSchools() {
+        let pri = [];
+        try { pri = casGetPriorSchools(); } catch (e) {}
+        const doj0 = val('doj');
+        const list = pri.map((s, i) => ({ key: 'p' + i, isPrev: true, name: s.name, doj: s.doj ? isoOf(s.doj) : (i === 0 ? doj0 : ''), dol: isoOf(s.dol) }));
+        let curDoj = val('casDojCurrentSchool');
+        if (!curDoj) { const lp = pri.length ? pri[pri.length - 1].dol : null; curDoj = lp ? isoOf(plusDay(lp)) : doj0; }
+        list.push({ key: 'cur', isPrev: false, name: val('schoolName'), addr: val('casSchoolAddress'), doj: curDoj, dol: '' });
+        return list;
+    }
+    function selSchool() {
+        const S = allSchools();
+        return S.find(x => x.key === val('pfSchoolSel')) || S[S.length - 1];
+    }
+    function districtOf(txt) {
+        const m = String(txt || '').match(/Dist(?:rict)?\.?\s*[:\-–]?\s*([A-Za-z][A-Za-z .]*?)\s*(?:[,;(]|PIN|$)/i);
+        return m ? m[1].trim() : '';
+    }
+    let lastSig = '', lastKey = '';
+    window.pfSyncSchools = function () {
+        const sel = $('pfSchoolSel'); if (!sel) return;
+        const S = allSchools(), multi = S.length > 1;
+        $('pfSchoolBox').style.display = multi ? '' : 'none';
+        const ordered = [S[S.length - 1]].concat(S.slice(0, -1));
+        const html = ordered.map(s => {
+            const lbl = s.isPrev ? 'Previous school #' + (+s.key.slice(1) + 1) : 'Present school';
+            return `<option value="${s.key}">${esc(lbl + ' — ' + (s.name || '(name not entered)') + ' [' + fmt(s.doj) + ' to ' + (s.dol ? fmt(s.dol) : 'till date') + ']')}</option>`;
+        }).join('');
+        if (html !== lastSig) {
+            const keep = sel.value;
+            sel.innerHTML = html; lastSig = html;
+            sel.value = ordered.some(s => s.key === keep) ? keep : 'cur';
+        }
+        if (sel.value !== lastKey) { lastKey = sel.value; syncDist(); }
+    };
+    function syncDist() {
+        const s = selSchool(), d = $('pfSchoolDist'); if (!d) return;
+        d.value = s.isPrev ? (districtOf(s.name) || val('casDistrict')) : val('casDistrict');
+    }
+    window.pfSchoolChanged = function () {
+        lastKey = val('pfSchoolSel'); syncDist();
+        const e = $('pfJoin'); if (e) e.value = selSchool().doj || '';
+    };
+
     window.pfRegimeChanged = function () {
         $('pfMemo').value = MEMO[$('pfRegime').value];
         pfPull(true);
     };
 
     window.pfPull = function (force) {
+        pfSyncSchools();
         const r = val('pfRegime');
         if (!window.CAS_dataReady) { try { processFixationTimeline(); } catch (e) {} }
         const doj = val('doj');
@@ -6851,7 +6916,7 @@ armDashboardAutoSave();
             if (on('enableRopa09')) { const l = last(window.CAS_ropa09Rows); pLab = 'ROPA-09'; pScale = l ? l.scaleStr : ''; pPay = l ? l.basicDisplay : ''; }
         }
         const set = (id, v) => { const e = $(id); if (e && (force || !e.value)) e.value = v == null ? '' : v; };
-        set('pfJoin', val('casDojCurrentSchool') || doj);
+        set('pfJoin', selSchool().doj || doj);
         set('pfEff', eff); set('pfScale', String(scale || '').replace(/^Rs\.?\s*/i, '')); set('pfPay', pay);
         set('pfPrevLab', pLab); set('pfPrevScale', String(pScale || '').replace(/^Rs\.?\s*/i, '')); set('pfPrevPay', pPay);
         set('pfMemo', MEMO[r]);
@@ -6861,14 +6926,22 @@ armDashboardAutoSave();
     };
 
     window.pfGenerate = function () {
+        pfSyncSchools();
         const r = val('pfRegime');
         if (!val('pfScale') || !val('pfPay') || !val('pfEff')) pfPull(false);
         const st = $('pfStatus');
-        const name = val('staffName') || BL, desig = val('designation') || BL, school = val('schoolName') || BL;
-        const addr = val('casSchoolAddress'), district = val('casDistrict') || BL;
+
+        /* --- which school is this set issued from? --- */
+        const S = allSchools(), cur = S[S.length - 1], sel = selSchool(), isPrev = sel.isPrev, multi = S.length > 1;
+        const curName = esc(cur.name || BL);
+        const school = isPrev ? (sel.name || BL) : (val('schoolName') || BL);
+        const addr = isPrev ? '' : val('casSchoolAddress');
+        const district = isPrev ? (val('pfSchoolDist') || val('casDistrict') || BL) : (val('casDistrict') || BL);
+
+        const name = val('staffName') || BL, desig = val('designation') || BL;
         const qual = val('casQualification');
         const male = val('casSex') !== 'F';
-        const sri = male ? 'Shri' : 'Smt.', heShe = male ? 'he' : 'she', hisHer = male ? 'his' : 'her', himHer = male ? 'him' : 'her';
+        const sri = male ? 'Shri' : 'Smt.', HeShe = male ? 'He' : 'She', hisHer = male ? 'his' : 'her', himHer = male ? 'him' : 'her';
         const hoi = val('casHoiStatus') || 'Headmaster';
         const isMc = val('casGovType') === 'MC';
         const diOffice = (val('casDiOffice') || 'District Inspector of Schools (S.E.),').replace(/,\s*$/, '');
@@ -6882,90 +6955,129 @@ armDashboardAutoSave();
         const cause = val('pfCause') || 'a misapprehension on the part of the School Authority';
         const diAppr = val('pfDiAppr');
         const you = `${sri} ${esc(name)}`;
+        const authority = isMc ? 'Secretary / President, Managing Committee' : 'Administrator';
+        const authShort = isMc ? 'Managing Committee' : 'Administrator';
 
-        /* shared factual narrative */
-        let facts;
-        if (r === '90' || !hasPrev) {
-            facts = `${you} joined the post of ${esc(desig)} in this school w.e.f. ${join} with initial Basic Pay of ${rs(val('pfPay'))} in the ${scaleWord} of ${sc(val('pfScale'))} in terms of ${rn}.`;
-        } else {
-            facts = `${you} joined the post of ${esc(desig)} in this school w.e.f. ${join} with initial Basic Pay of ${rs(val('pfPrevPay'))} in the Scale of Pay of ${sc(val('pfPrevScale'))} in terms of ${esc(pLab)}. Subsequently, due to the revision of pay as per ${rn}, the initial Basic Pay of ${rs(val('pfPay'))} was allowed to ${himHer} w.e.f. ${eff} in the ${scaleWord} of ${sc(val('pfScale'))}.`;
-        }
+        /* employee reference wording depends on the issuing school */
+        const servingNow = isPrev ? `presently serving as ${esc(desig)} at ${curName}` : `presently serving as ${esc(desig)} of ${esc(school)}`;
+        const empOf = isPrev ? `${esc(desig)}, who served in this school and is presently serving at ${curName}` : `${esc(desig)} of this school`;
+        const empOfFull = isPrev ? `${esc(desig)}, formerly of ${esc(school)} (presently serving at ${curName})` : `${esc(desig)} of ${esc(school)}`;
+
+        /* shared factual narrative (voice I = employee, otherwise third person) */
+        const mkFacts = (I) => {
+            const subj = I ? 'I' : you, obj = I ? 'me' : himHer;
+            let t;
+            if (r === '90' || !hasPrev) {
+                t = `${subj} joined the post of ${esc(desig)} in this school w.e.f. ${join} with initial Basic Pay of ${rs(val('pfPay'))} in the ${scaleWord} of ${sc(val('pfScale'))} in terms of ${rn}.`;
+            } else {
+                t = `${subj} joined the post of ${esc(desig)} in this school w.e.f. ${join} with initial Basic Pay of ${rs(val('pfPrevPay'))} in the Scale of Pay of ${sc(val('pfPrevScale'))} in terms of ${esc(pLab)}. Subsequently, due to the revision of pay as per ${rn}, the initial Basic Pay of ${rs(val('pfPay'))} was allowed to ${obj} w.e.f. ${eff} in the ${scaleWord} of ${sc(val('pfScale'))}.`;
+            }
+            if (isPrev && sel.dol) t += ` ${I ? 'I' : HeShe} continued in this school up to ${fmt(sel.dol)}.`;
+            return t;
+        };
+        const facts = mkFacts(false), factsI = mkFacts(true);
         const omission = `due to ${esc(cause)}, the fixation of initial pay ${revised ? 'in the revised scale ' : ''}under ${esc(memo)} was not submitted for approval of the concerned D.I. Office at the relevant time`;
         const subjectCore = `post-facto approval of fixation of initial pay ${revised ? 'in the Revised Scale ' : ''}under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, ${esc(school)}`;
+
+        /* full service history - written into EVERY document when more than one school was served */
+        const hist = multi ? `<p style="margin-bottom:2px;"><strong>Service history (all schools served by ${you}):</strong></p><ol style="margin-top:2px;text-align:justify;">` +
+            S.map(s => `<li><strong>${esc(s.name || BL)}</strong> &mdash; from ${fmt(s.doj)} to ${s.dol ? fmt(s.dol) : 'till date'}${s.isPrev ? '' : ' (present school)'}${s.key === sel.key ? ' &mdash; <em>school concerned for this post-facto approval</em>' : ''}</li>`).join('') + '</ol>' : '';
+
         const memoLine = `<table style="width:100%;border-collapse:collapse;margin:4px 0 10px;"><tr><td>Memo No.: ${BL}${BL}</td><td style="text-align:right;">Date: ${BL}${BL}</td></tr></table>`;
         const sign = (who) => `<p style="text-align:right;margin-top:40px;">_ _ _ _ _ _ _ _ _ _ _ _ _<br>${who}</p>`;
         const toDI = `<p>To<br>The ${esc(diOffice)} ${esc(district)}.<br>Post &amp; District: ${esc(district)}.</p>`;
+        const diLine = diAppr ? ' In this connection, ' + esc(diAppr) + ' is available on record.' : '';
 
-        /* 1. Cause of delay / prayer */
-        const d1 = `
-            <div class="cas-letterhead-space"></div>
-            ${toDI}
-            <p>Through: The ${esc(hoi)}, ${esc(school)}</p>
-            <p class="cas-subject-line"><strong>Subject:</strong> Cause of delay for prayer / submission of relevant papers regarding approval of Initial Pay Fixation (IPF) under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, ${esc(school)}.</p>
-            <p>Sir,</p>
-            <p style="text-align:justify;">I beg to inform you that I, ${you}${qual ? ', ' + esc(qual) + ',' : ''} presently serving as ${esc(desig)} of ${esc(school)}${addr ? ' (' + esc(addr) + ')' : ''}, respectfully submit the following for kind consideration and for forwarding the matter to the District Inspector of Schools (Secondary Education), ${esc(district)}.</p>
-            <p style="text-align:justify;">${facts}${diAppr ? ' In this connection, ' + esc(diAppr) + ' is available on record.' : ''}</p>
-            <p style="text-align:justify;">However, ${omission}. Hence, the Initial Pay Fixation (IPF) under ${rn} is being submitted for your kind post-facto approval and for taking necessary steps from your end. Please arrange and do the needful to oblige.</p>
-            <p>With thanks.</p>
-            <p style="text-align:right;margin-top:40px;">Yours faithfully,<br><br>_ _ _ _ _ _ _ _ _ _ _ _ _<br>${esc(name)}<br>${esc(desig)}</p>`;
+        /* 1. Application of the incumbent -> Administrator / MC through HOI */
+        const d0 = `
+            <p>To<br>The ${authority}<br>Through the ${esc(hoi)}<br>${esc(school)}${addr ? ',<br>' + esc(addr) : ''}.</p>
+            <p><strong>Subject:</strong> Prayer for post-facto approval of fixation of initial pay ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}.</p>
+            <p>Sir/Madam,</p>
+            <p style="text-align:justify;">I, ${you}${qual ? ', ' + esc(qual) + ',' : ''} ${servingNow}, respectfully submit that ${factsI}${diLine}</p>
+            <p style="text-align:justify;">However, ${omission}.</p>
+            ${hist}
+            <p style="text-align:justify;">In these circumstances, you are requested to take necessary steps by which the fixation of initial pay ${revised ? 'in the revised scale ' : ''}(${rn}) under ${esc(memo)} may be approved by the District Inspector of Schools (Secondary Education), ${esc(district)}, on a post-facto basis.</p>
+            <p style="text-align:right;margin-top:40px;">Yours faithfully,<br><br>_ _ _ _ _ _ _ _ _ _ _ _ _<br>${esc(name)}<br>${esc(desig)}</p>
+            <p>Place: ${esc(school)}<br>Date: ________________</p>`;
 
         /* 2. HOI report */
         const d2 = `
             <p style="text-align:center;font-weight:bold;text-decoration:underline;">HOI REPORT</p>
             ${memoLine}
-            <p style="text-align:justify;">With reference to the representation submitted by ${you}, ${esc(desig)} of this institution, the available school records, service books, and past establishment files have been thoroughly examined and verified. It appears from the records that ${facts}</p>
+            <p style="text-align:justify;">With reference to the representation submitted by ${you}, ${empOf}, the available school records, service books, and past establishment files have been thoroughly examined and verified. It appears from the records that ${facts}</p>
+            ${hist}
             <p style="text-align:justify;">It is further placed on record that ${omission}. As this administrative omission has created an anomaly requiring rectification, the entire matter has been reviewed.</p>
             <p style="text-align:justify;">The relevant service book extracts, historical appointment particulars, and initial pay fixation documents are compiled herewith. The complete proposal is hereby placed before the competent authority for taking necessary administrative steps to obtain post-facto approval of the initial pay fixation from the District Inspector of Schools (Secondary Education), ${esc(district)}.</p>
             ${sign(esc(hoi) + '<br>' + esc(school))}`;
 
         /* 3. Administrator Order / MC Resolution */
-        const authority = isMc ? 'Managing Committee' : 'Administrator';
         const d3 = isMc ? `
             <p style="text-align:center;font-weight:bold;text-decoration:underline;">MANAGING COMMITTEE RESOLUTION</p>
             <table style="width:100%;border-collapse:collapse;margin:4px 0 10px;"><tr><td>Resolution No.: ${BL}${BL}</td><td style="text-align:right;">Date: ${BL}${BL}</td></tr></table>
-            <p style="text-align:justify;">The representation submitted by ${you}, ${esc(desig)} of this school, praying for post-facto approval of ${hisHer} initial pay fixation ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}, along with the verification report furnished by the ${esc(hoi)}, was placed before and comprehensively examined by the Managing Committee.</p>
+            <p style="text-align:justify;">The representation submitted by ${you}, ${empOf}, praying for post-facto approval of ${hisHer} initial pay fixation ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}, along with the verification report furnished by the ${esc(hoi)}, was placed before and comprehensively examined by the Managing Committee.</p>
             <p style="text-align:justify;">It is established from the records that ${facts} It is also evident that ${omission}.</p>
+            ${hist}
             <p style="text-align:justify;">After due deliberation, the Managing Committee unanimously <strong>resolves</strong> to approve the proposal in order to rectify this past omission and regularize the service records of the teacher, and authorises the ${esc(hoi)} to compile all relevant service records, original service book, joining letter, fixation forms and supporting papers, and to forward the complete proposal to the District Inspector of Schools (Secondary Education), ${esc(district)}, for necessary post-facto approval.</p>
             ${sign('Secretary / President, Managing Committee<br>' + esc(school))}` : `
             <p style="text-align:center;font-weight:bold;text-decoration:underline;">ADMINISTRATOR ORDER</p>
             ${memoLine}
-            <p style="text-align:justify;">The representation submitted by ${you}, ${esc(desig)} of this school, praying for post-facto approval of ${hisHer} initial pay fixation ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}, along with the verification report furnished by the ${esc(hoi)}, has been comprehensively examined in this office.</p>
+            <p style="text-align:justify;">The representation submitted by ${you}, ${empOf}, praying for post-facto approval of ${hisHer} initial pay fixation ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)}, along with the verification report furnished by the ${esc(hoi)}, has been comprehensively examined in this office.</p>
             <p style="text-align:justify;">It is established from historical records that ${facts} It is also evident that ${omission}.</p>
+            ${hist}
             <p style="text-align:justify;">In order to rectify this past omission and regularize the service records of the teacher through proper administrative channels, the ${esc(hoi)} is hereby directed to take immediate necessary steps. The ${esc(hoi)} must compile all relevant historical service records, original service book, joining letter, fixation forms, and supporting papers, and complete all procedural formalities without delay. Upon completion of these formalities, the ${esc(hoi)} is instructed to place the complete proposal before the undersigned for formal forwarding to the District Inspector of Schools (Secondary Education), ${esc(district)}, for necessary post-facto approval.</p>
             ${sign('Administrator<br>' + esc(school))}`;
 
-        /* 4. F letter (forwarding letter to DI) + enclosures */
+        /* 4. Declaration of cause of delay - made by the HOI (not the employee) */
+        const d1 = `
+            <div class="cas-letterhead-space"></div>
+            ${toDI}
+            <p class="cas-subject-line"><strong>Subject:</strong> Cause of delay for prayer / submission of relevant papers regarding approval of Initial Pay Fixation (IPF) under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, ${esc(school)}.</p>
+            <p>Sir,</p>
+            <p style="text-align:justify;">I beg to inform you that ${you}${qual ? ', ' + esc(qual) + ',' : ''} ${servingNow}, has submitted a prayer through me, which I place before you for kind consideration and for forwarding the matter to the District Inspector of Schools (Secondary Education), ${esc(district)}.</p>
+            <p style="text-align:justify;">${facts}${diLine}</p>
+            ${hist}
+            <p style="text-align:justify;">However, ${omission}. Hence, the Initial Pay Fixation (IPF) under ${rn} is being submitted for your kind post-facto approval and for taking necessary steps from your end.</p>
+            <p style="text-align:justify;"><strong>Declaration:</strong> I, the ${esc(hoi)} of ${esc(school)}, hereby declare that the above particulars are true and correct as per the records of this school and that the delay in submission of the Initial Pay Fixation (IPF) occurred due to ${esc(cause)}. Please arrange and do the needful to oblige.</p>
+            <p>With thanks.</p>
+            <p style="text-align:right;margin-top:40px;">Yours faithfully,<br><br>_ _ _ _ _ _ _ _ _ _ _ _ _<br>${esc(hoi)}<br>${esc(school)}</p>`;
+
+        /* 5. F letter (forwarding letter to DI) + enclosures */
         const annex = r === '98' ? 'ANNEXURE-VIII (In Triplicate) - ROPA-98 Fixation Form.' : `Initial Pay Fixation Form under ${rn} (In Triplicate).`;
-        const encl = ['Check List', 'Forwarding Letter.', 'Application of the Incumbent.', 'Attested Photocopy of All Approvals',
+        const encl = ['Check List', 'Forwarding Letter.', `Application of the Incumbent addressed to the ${authority} through the ${hoi}.`, 'Attested Photocopy of All Approvals',
             'Updated Pay Structure from the 1st date of Joining in Service', 'Copy of Service Book (Up to date)',
             'Attested Photocopy of All IPF (ROPA-09 &amp; 19).', 'Salary Requisition / Pay slip / Acquittance Roll on Date of option.',
-            isMc ? 'HOI Report &amp; Managing Committee Resolution' : 'HOI Report &amp; Administrator Order', annex, 'Letter regarding submission / prayer in delay.'];
+            isMc ? 'HOI Report &amp; Managing Committee Resolution' : 'HOI Report &amp; Administrator Order', annex,
+            `Declaration of the ${hoi} regarding cause of delay (letter regarding submission / prayer in delay).`];
+        if (multi) encl.push('Service history of all schools served, with attested service certificate / LPC / approval memos of the previous school(s).');
         const d4 = `
             <div class="cas-letterhead-space"></div>
             ${toDI}
             <p class="cas-subject-line"><strong>Subject:</strong> Proposal for ${subjectCore}.</p>
             <p>Sir,</p>
-            <p style="text-align:justify;">I am forwarding herewith the representation of ${you}, ${esc(desig)} of ${esc(school)}, along with the verification report of the Head of the Institution, office endorsement, service book extracts, and necessary fixation forms, for your kind consideration and accord of post-facto approval${resNo ? ', as empowered by ' + (isMc ? 'Resolution' : 'Administrator Order') + ' No. ' + esc(resNo) : ''}.</p>
+            <p style="text-align:justify;">I am forwarding herewith the application of ${you}, ${empOfFull}, addressed to the ${authShort} through me, along with my declaration regarding the cause of delay, the verification report of the Head of the Institution, office endorsement, service book extracts, and necessary fixation forms, for your kind consideration and accord of post-facto approval${resNo ? ', as empowered by ' + (isMc ? 'Resolution' : 'Administrator Order') + ' No. ' + esc(resNo) : ''}.</p>
             <p style="text-align:justify;">It is placed on record that ${facts.replace(' in this school w.e.f.', ' in the said school w.e.f.')} However, ${omission}.</p>
+            ${hist}
             <p style="text-align:justify;">As the matter pertains to a past administrative omission which requires post-facto regularization, the complete set of documents has been thoroughly scrutinized at the school level. You are therefore requested to kindly examine the original records and accord necessary post-facto approval to the fixation of initial pay ${revised ? 'in the revised scale ' : ''}under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, so that ${hisHer} legitimate pay structure may be formally regularized.</p>
             <p style="text-align:right;margin-top:30px;">Yours faithfully,<br><br>_ _ _ _ _ _ _ _ _ _ _ _ _<br>${esc(hoi)}<br>${esc(school)}</p>
             <p style="margin-top:14px;"><strong>Enclosures:</strong></p>
             <table style="width:100%;border-collapse:collapse;">${encl.map((x, i) => `<tr><td style="border:1px solid #000;padding:4px;text-align:center;width:8%;">${i + 1}</td><td style="border:1px solid #000;padding:4px;">${x}</td><td style="border:1px solid #000;padding:4px;text-align:center;width:10%;">&#9744;</td></tr>`).join('')}</table>`;
 
         const docs = [
-            { title: 'Cause of Delay / Prayer for Post-Facto Approval (Staff → D.I. through HOI)', body: d1 },
+            { title: `Application of the Incumbent (Staff → ${authority} through ${hoi})`, body: d0 },
             { title: 'HOI Report', body: d2 },
             { title: isMc ? 'Managing Committee Resolution' : 'Administrator Order', body: d3 },
+            { title: `Declaration of Cause of Delay (by the ${hoi} → D.I.)`, body: d1 },
             { title: 'Forwarding (F) Letter to the District Inspector of Schools + Enclosures', body: d4 }
         ];
         window._pfDocs = docs;
+        window._pfMeta = { staff: name, regime: rn, school: school };
         st.style.color = '#065f46';
-        st.textContent = `Post-facto set for ${rn} generated: ${docs.length} documents (${isMc ? 'Managing Committee Resolution' : 'Administrator Order'}).`;
-        $('pfPreview').innerHTML = `<div class="btn-group" style="margin-bottom:12px;"><button type="button" class="btn-print" onclick="pfPrintAll()">Print All ${docs.length} Documents</button></div>` +
+        st.textContent = `Post-facto set for ${rn} generated: ${docs.length} documents (${isMc ? 'Managing Committee Resolution' : 'Administrator Order'}) — issued from the ${isPrev ? 'PREVIOUS' : 'PRESENT'} school${multi ? '; full ' + S.length + '-school history included' : ''}.`;
+        $('pfPreview').innerHTML = `<div class="btn-group" style="margin-bottom:12px;"><button type="button" class="btn-generate" onclick="pfOpenEditor(0)">&#9998; Open Editable Proforma (new page, Word-style)</button><button type="button" class="btn-print" onclick="pfPrintAll()">Print All ${docs.length} Documents</button></div>` +
             docs.map((d, i) => `<div style="border:1px solid #cbd5e1;border-radius:8px;padding:18px 22px;margin-bottom:16px;background:#fff;font-family:'Times New Roman',Times,serif;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;gap:8px;">
                     <strong style="font-family:Arial,sans-serif;font-size:.9rem;color:#1e3a8a;">${i + 1}. ${d.title}</strong>
-                    <button type="button" class="btn-print" style="padding:5px 12px;font-size:.75rem;" onclick="pfPrintOne(${i})">Print</button>
+                    <span><button type="button" class="btn-add" style="padding:5px 12px;font-size:.75rem;" onclick="pfOpenEditor(${i})">&#9998; Edit</button> <button type="button" class="btn-print" style="padding:5px 12px;font-size:.75rem;" onclick="pfPrintOne(${i})">Print</button></span>
                 </div>
                 <div style="font-size:.92rem;line-height:1.55;">${d.body}</div></div>`).join('');
     };
@@ -6978,7 +7090,235 @@ armDashboardAutoSave();
         const docs = window._pfDocs || []; if (!docs.length) return;
         casPrintWindowShell(docs.map(d => `<div class="cas-doc-page">${d.body}</div>`).join(''), 'Post-Facto Approval Documents', false, false);
     };
-    document.addEventListener('DOMContentLoaded', function () { if ($('pfMemo') && !$('pfMemo').value) $('pfMemo').value = MEMO[$('pfRegime').value]; });
+
+    /* =====================================================================
+       EDITABLE PROFORMA (separate page): minimal MS-Word style editing.
+       pfEditorMain() runs INSIDE the new page (serialised with toString()).
+       ===================================================================== */
+    function pfEditorMain() {
+        const $q = s => document.querySelector(s), $$ = s => [].slice.call(document.querySelectorAll(s));
+        let saved = null, dirty = false;
+        const pageOf = n => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest ? e.closest('.page') : null; };
+        document.addEventListener('selectionchange', () => {
+            const s = getSelection();
+            if (s.rangeCount && pageOf(s.getRangeAt(0).commonAncestorContainer)) saved = s.getRangeAt(0).cloneRange();
+        });
+        function restore() {
+            if (!saved) return;
+            const pg = pageOf(saved.commonAncestorContainer);
+            if (pg && document.activeElement !== pg) pg.focus({ preventScroll: true });
+            const s = getSelection(); s.removeAllRanges(); s.addRange(saved);
+        }
+        function exec(cmd, v) {
+            restore();
+            document.execCommand('styleWithCSS', false, true);
+            document.execCommand(cmd, false, v == null ? null : v);
+            dirty = true;
+        }
+        function setSize(pt) {
+            restore();
+            document.execCommand('styleWithCSS', false, false);
+            document.execCommand('fontSize', false, '7');
+            document.execCommand('styleWithCSS', false, true);
+            $$('.page font[size="7"]').forEach(f => {
+                const sp = document.createElement('span'); sp.style.fontSize = pt + 'pt';
+                while (f.firstChild) sp.appendChild(f.firstChild);
+                f.replaceWith(sp);
+            });
+            dirty = true;
+        }
+        function setLH(v) {
+            restore();
+            const s = getSelection(); if (!s.rangeCount) return;
+            const r = s.getRangeAt(0);
+            let bl = $$('.page p,.page li,.page td,.page div').filter(b => !b.classList.contains('cas-letterhead-space') && r.intersectsNode(b) && !b.querySelector('p,li,div,td,table'));
+            if (!bl.length) { const pg = pageOf(r.commonAncestorContainer); if (pg) bl = [pg]; }
+            bl.forEach(b => { b.style.lineHeight = v; });
+            dirty = true;
+        }
+        function insTable() {
+            const a = prompt('Table size (rows x columns)', '3x3'); if (!a) return;
+            const m = a.match(/(\d+)\s*[x*,]\s*(\d+)/i); if (!m) { alert('Type like 3x4'); return; }
+            const R = Math.min(+m[1], 30), C = Math.min(+m[2], 12);
+            let h = '<table style="border-collapse:collapse;width:100%;margin:6px 0;"><tbody>';
+            for (let i = 0; i < R; i++) { h += '<tr>'; for (let j = 0; j < C; j++) h += '<td style="border:1px solid #000;padding:4px;">&nbsp;</td>'; h += '</tr>'; }
+            exec('insertHTML', h + '</tbody></table><p><br></p>');
+        }
+        function cell() { if (!saved) return null; const n = saved.startContainer; const e = n.nodeType === 1 ? n : n.parentElement; return e && e.closest('td,th'); }
+        function tableOp(op) {
+            restore(); const c = cell(); if (!c) { alert('Click inside a table cell first.'); return; }
+            const tr = c.parentElement, tb = tr.closest('table'), ci = [].indexOf.call(tr.children, c);
+            if (op === 'addRow') { const nr = tr.cloneNode(true); [].forEach.call(nr.children, x => { x.innerHTML = '&nbsp;'; }); tr.after(nr); }
+            if (op === 'delRow') { if (tb.rows.length <= 1) tb.remove(); else tr.remove(); }
+            if (op === 'addCol') { [].forEach.call(tb.rows, r => { const ref = r.children[ci] || r.lastElementChild; const nc = ref.cloneNode(false); nc.innerHTML = '&nbsp;'; ref.after(nc); }); }
+            if (op === 'delCol') { if (tr.children.length <= 1) tb.remove(); else [].forEach.call(tb.rows, r => { if (r.children[ci]) r.children[ci].remove(); }); }
+            dirty = true;
+        }
+        function replaceAll() {
+            const f = $q('#fFind').value, rp = $q('#fRep').value; if (!f) return;
+            const re = new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $q('#fCase').checked ? 'g' : 'gi');
+            let n = 0;
+            $$('.page').forEach(p => {
+                const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), nodes = [];
+                while (w.nextNode()) nodes.push(w.currentNode);
+                nodes.forEach(t => { const v = t.nodeValue, nv = v.replace(re, () => { n++; return rp; }); if (nv !== v) t.nodeValue = nv; });
+            });
+            $q('#fCnt').textContent = n + ' replaced'; if (n) dirty = true;
+        }
+        const fname = ext => ((($q('#meta') || {}).textContent || 'Post-Facto Documents').replace(/[^\p{L}\p{N} ._-]/gu, ' ').replace(/\s+/g, ' ').trim() || 'Post-Facto Documents') + '.' + ext;
+        function download(blob, name) {
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+            document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        }
+        function saveDoc() {
+            const parts = [];
+            $$('.pw:not(.off)').forEach(pw => {
+                const pg = pw.querySelector('.page'), c = pg.cloneNode(true), lh = pg.classList.contains('lh');
+                c.removeAttribute('contenteditable'); c.removeAttribute('spellcheck');
+                [].forEach.call(c.querySelectorAll('.cas-letterhead-space'), e => {
+                    if (document.body.classList.contains('nolh')) e.remove();
+                    else e.outerHTML = '<table style="width:100%;height:85mm;border-collapse:collapse;"><tr><td style="height:85mm;">&nbsp;</td></tr></table>';
+                });
+                parts.push(`<div style="font-family:${lh ? "'Lucida Bright',Georgia,'Times New Roman',serif" : "'Times New Roman',Times,serif"};font-size:${lh ? '14.5pt' : '12.5pt'};line-height:${lh ? 1.7 : 1.5};">${c.innerHTML}</div>`);
+            });
+            const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Post-Facto Documents</title>' +
+                '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->' +
+                '<style>@page Section1{size:21cm 29.7cm;margin:1.8cm 1.6cm 1.8cm 1.6cm;}div.Section1{page:Section1;}p{margin:0 0 10pt 0;}table{border-collapse:collapse;}</style></head><body><div class="Section1">' +
+                parts.join('<br clear="all" style="page-break-before:always;mso-break-type:page-break">') + '</div></body></html>';
+            download(new Blob(['﻿', html], { type: 'application/msword' }), fname('doc'));
+        }
+        function saveHtml() {
+            dirty = false;
+            download(new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html' }), fname('html'));
+        }
+
+        /* wire the toolbar */
+        $$('#tb [data-c]').forEach(b => {
+            b.addEventListener('mousedown', e => e.preventDefault());
+            b.addEventListener('click', () => exec(b.dataset.c));
+        });
+        $$('#tb [data-t]').forEach(b => {
+            b.addEventListener('mousedown', e => e.preventDefault());
+            b.addEventListener('click', () => tableOp(b.dataset.t));
+        });
+        $q('#fFont').addEventListener('change', e => { if (e.target.value) exec('fontName', e.target.value); });
+        $q('#fSize').addEventListener('change', e => { if (e.target.value) setSize(e.target.value); });
+        $q('#fLH').addEventListener('change', e => { if (e.target.value) setLH(e.target.value); });
+        $q('#cText').addEventListener('change', e => exec('foreColor', e.target.value));
+        $q('#cHi').addEventListener('change', e => exec('hiliteColor', e.target.value));
+        [['#bTable', insTable], ['#bBreak', () => exec('insertHTML', '<div class="pgbreak" style="break-after:page;page-break-after:always;"></div><p><br></p>')],
+         ['#bClear', () => exec('removeFormat')], ['#bPrint', () => window.print()], ['#bDoc', saveDoc], ['#bHtml', saveHtml],
+         ['#bFR', () => { const p = $q('#fr'); p.hidden = !p.hidden; if (!p.hidden) $q('#fFind').focus(); }], ['#fAll', replaceAll],
+         ['#fNext', () => { const f = $q('#fFind').value; if (f) window.find(f, $q('#fCase').checked, false, true); }]
+        ].forEach(([s, fn]) => { const b = $q(s); b.addEventListener('mousedown', e => { if (b.tagName === 'BUTTON') e.preventDefault(); }); b.addEventListener('click', fn); });
+        $q('#fLhChk').addEventListener('change', e => document.body.classList.toggle('nolh', !e.target.checked));
+        $q('#zoom').addEventListener('change', e => { $q('#stage').style.zoom = e.target.value; });
+        $$('#side input[data-pg]').forEach(c => c.addEventListener('change', () => { $q('#d' + c.dataset.pg).classList.toggle('off', !c.checked); }));
+        $$('.page').forEach(p => p.addEventListener('input', () => { dirty = true; }));
+        window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+        const fit = () => { const h = $q('#tb').offsetHeight; $q('#side').style.top = (h + 8) + 'px'; };
+        fit(); window.addEventListener('resize', fit); $q('#fr').addEventListener('toggle', fit);
+        const tbObs = new ResizeObserver(fit); tbObs.observe($q('#tb'));
+        if (location.hash && $q(location.hash)) $q(location.hash).scrollIntoView();
+    }
+
+    function buildEditorHtml(docs, meta) {
+        const fonts = ['Times New Roman', 'Arial', 'Calibri', 'Cambria', 'Georgia', 'Lucida Bright', 'Verdana', 'Tahoma', 'Courier New', 'Nirmala UI', 'Vrinda'];
+        const sizes = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28];
+        const css = `
+*{box-sizing:border-box}
+body{margin:0;background:#e5e7eb;font:13px 'Segoe UI',Arial,sans-serif;color:#111827}
+#tb{position:sticky;top:0;z-index:30;background:#f8fafc;border-bottom:1px solid #cbd5e1;padding:6px 10px;box-shadow:0 2px 6px #0002}
+.row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:2px 0}
+.row button,.row select,.row label.cb{height:28px;border:1px solid #cbd5e1;background:#fff;border-radius:4px;padding:0 8px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.row button:hover{background:#dbeafe}
+.row input[type=color]{width:22px;height:20px;padding:0;border:0;background:none;cursor:pointer}
+.row input[type=text]{height:28px;border:1px solid #cbd5e1;border-radius:4px;padding:0 6px;font:inherit;width:140px}
+.sep{width:1px;height:20px;background:#cbd5e1;margin:0 4px}
+.brand{font-weight:700;color:#1e3a8a;margin-right:8px}
+.grow{flex:1}
+.pri{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important}
+#fr{background:#fff;border:1px solid #cbd5e1;border-radius:4px;padding:4px 8px}
+#fr[hidden]{display:none}
+#app{display:flex;align-items:flex-start;gap:14px;padding:14px}
+#side{position:sticky;top:90px;width:240px;flex:none;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:12.5px}
+#side h4{margin:0 0 6px;color:#1e3a8a}
+.si{display:flex;gap:6px;align-items:flex-start;margin:6px 0}
+.si a{color:#1f2937;text-decoration:none}.si a:hover{text-decoration:underline}
+.hint{color:#64748b;font-size:11.5px;margin-top:8px}
+#stage{flex:1;min-width:0}
+.pw{margin:0 auto 22px;width:210mm;max-width:100%}
+.pw.off .page{opacity:.4}
+.pg-title{font-size:12px;color:#475569;margin:0 0 4px 2px}
+.page{background:#fff;width:210mm;max-width:100%;min-height:297mm;padding:18mm 16mm;box-shadow:0 2px 10px #0003;font:12.5pt/1.5 'Times New Roman',Times,serif;color:#000;outline:none;overflow-wrap:anywhere}
+.page.lh{font-family:'Lucida Bright',Georgia,'Times New Roman',serif;font-size:14.5pt;line-height:1.7}
+.page:focus{box-shadow:0 0 0 2px #2563eb,0 2px 10px #0003}
+.page table{border-collapse:collapse}
+.cas-letterhead-space{height:85mm;border:1px dashed #94a3b8;background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 8px,#f1f5f9 8px,#f1f5f9 16px);position:relative;user-select:none}
+.cas-letterhead-space::after{content:'Letterhead space (8.5 cm) \\2014 prints blank. Untick "Letterhead space" in the toolbar to remove';position:absolute;left:8px;top:6px;font:11px Arial,sans-serif;color:#64748b}
+body.nolh .cas-letterhead-space{display:none}
+.cas-subject-line{text-decoration:underline dotted #000 1.5px;text-underline-offset:4px}
+.pgbreak{border-top:2px dashed #94a3b8;height:0;margin:10px 0}
+@media (max-width:980px){#side{display:none}#app{padding:6px}.pw,.page{width:100%}.page{padding:10mm 8mm}}
+@page{size:A4 portrait;margin:18mm 16mm}
+@media print{
+ body{background:#fff}.noprint,.pg-title,#side,#tb{display:none!important}
+ #app{display:block;padding:0}#stage{zoom:1!important}
+ .pw{width:auto;margin:0;break-before:page}.pw:first-child{break-before:auto}
+ .pw.off{display:none!important}
+ .page{width:auto;min-height:0;padding:0;box-shadow:none!important;opacity:1!important}
+ .cas-letterhead-space{border:0;background:none}.cas-letterhead-space::after{display:none}
+ .pgbreak{border:0;break-after:page}
+}`;
+        const opts = a => a.map(x => `<option>${x}</option>`).join('');
+        const side = docs.map((d, i) => `<label class="si"><input type="checkbox" data-pg="${i}" checked><a href="#d${i}">${i + 1}. ${esc(d.title)}</a></label>`).join('');
+        const pages = docs.map((d, i) => `<div class="pw" id="d${i}"><div class="pg-title">${i + 1}. ${esc(d.title)}</div><section class="page${d.body.indexOf('cas-letterhead-space') > -1 ? ' lh' : ''}" contenteditable="true" spellcheck="false">${d.body}</section></div>`).join('');
+        const title = `Post-Facto ${meta.regime} - ${meta.staff}`;
+        return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>
+<div id="tb" class="noprint">
+ <div class="row"><span class="brand">&#9998; Proforma Editor</span><span id="meta" style="display:none">${esc(title)}</span>
+  <button data-c="undo" title="Undo (Ctrl+Z)">&#8630;</button><button data-c="redo" title="Redo (Ctrl+Y)">&#8631;</button><span class="sep"></span>
+  <select id="fFont" title="Font"><option value="">Font</option>${opts(fonts)}</select>
+  <select id="fSize" title="Font size (pt)"><option value="">Size</option>${opts(sizes)}</select><span class="sep"></span>
+  <button data-c="bold" title="Bold (Ctrl+B)"><b>B</b></button><button data-c="italic" title="Italic (Ctrl+I)"><i>I</i></button><button data-c="underline" title="Underline (Ctrl+U)"><u>U</u></button><button data-c="strikeThrough" title="Strikethrough"><s>S</s></button>
+  <label class="cb" title="Text colour">A<input type="color" id="cText" value="#000000"></label>
+  <label class="cb" title="Highlight">&#9646;<input type="color" id="cHi" value="#ffff00"></label><span class="sep"></span>
+  <button data-c="justifyLeft" title="Align left">&#8676;</button><button data-c="justifyCenter" title="Centre">&#8596;</button><button data-c="justifyRight" title="Align right">&#8677;</button><button data-c="justifyFull" title="Justify">&#9776;</button><span class="sep"></span>
+  <button data-c="insertUnorderedList" title="Bullets">&bull; List</button><button data-c="insertOrderedList" title="Numbering">1. List</button><button data-c="outdent" title="Decrease indent">&#8676;&#9656;</button><button data-c="indent" title="Increase indent">&#9656;&#8677;</button>
+  <select id="fLH" title="Line spacing"><option value="">Spacing</option><option>1</option><option>1.15</option><option>1.5</option><option>1.7</option><option>2</option></select>
+ </div>
+ <div class="row">
+  <button id="bTable" title="Insert table">&#9638; Table</button>
+  <button data-t="addRow" title="Add row below">+Row</button><button data-t="delRow" title="Delete row">&minus;Row</button><button data-t="addCol" title="Add column">+Col</button><button data-t="delCol" title="Delete column">&minus;Col</button><span class="sep"></span>
+  <button id="bBreak" title="Insert page break">&#8628; Page break</button><button id="bClear" title="Clear formatting">&#10006; Clear format</button><button id="bFR" title="Find &amp; replace">&#128269; Find / Replace</button>
+  <label class="cb"><input type="checkbox" id="fLhChk" checked> Letterhead space</label>
+  <select id="zoom" title="Zoom"><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option></select>
+  <span class="grow"></span>
+  <button id="bPrint" class="pri">&#128424; Print</button><button id="bDoc" class="pri" title="Opens in MS Word">&#128190; Save as Word (.doc)</button><button id="bHtml" title="Editable HTML copy">Save as HTML</button>
+ </div>
+ <div class="row" id="fr" hidden>Find <input type="text" id="fFind"> Replace with <input type="text" id="fRep"> <label class="cb"><input type="checkbox" id="fCase"> Match case</label><button id="fNext">Find next</button><button id="fAll">Replace all</button><span id="fCnt"></span></div>
+</div>
+<div id="app"><div id="side" class="noprint"><h4>Documents</h4>${side}<p class="hint">Tick / untick to include a document in Print and Word export. Click any page and type to edit &mdash; all text, names and dates are editable.</p></div>
+<div id="stage">${pages}</div></div>
+<script>(${pfEditorMain.toString()})();<\/script></body></html>`;
+    }
+
+    window.pfOpenEditor = function (i) {
+        const docs = window._pfDocs;
+        if (!docs || !docs.length) { alert('Generate the post-facto documents first.'); return; }
+        const html = buildEditorHtml(docs, window._pfMeta || { staff: '', regime: '' });
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        const w = window.open(url + '#d' + (i || 0), '_blank');
+        if (!w) alert('The editor page was blocked by the browser. Please allow pop-ups for this page and click again.');
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if ($('pfMemo') && !$('pfMemo').value) $('pfMemo').value = MEMO[$('pfRegime').value];
+        const l = $('casPriorSchoolsList');
+        if (l) { new MutationObserver(pfSyncSchools).observe(l, { childList: true, subtree: true }); l.addEventListener('input', pfSyncSchools); }
+        ['schoolName', 'casDojCurrentSchool', 'doj', 'casDistrict'].forEach(id => { const e = $(id); if (e) e.addEventListener('input', pfSyncSchools); });
+        pfSyncSchools();
+    });
 })();
 </script>
 
