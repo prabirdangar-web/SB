@@ -763,6 +763,7 @@
                 <button type="button" class="ibtn admin-only" style="background:#0f766e;" onclick="document.getElementById('bulkStaffImport').click()"><i>&#128101;</i><b>Bulk Import All Staff</b></button>
                 <button type="button" class="ibtn admin-only" style="background:#0f766e;" onclick="document.getElementById('allTeachersJsonImport').click()"><i>&#128101;</i><b>Import All Teachers</b></button>
                 <button type="button" class="ibtn admin-only" style="background:#15803d;" onclick="document.getElementById('bulkStaffExcel').click()"><i>&#128196;</i><b>Import Staff from Excel</b></button>
+                <button type="button" class="ibtn admin-only" style="background:#b45309;" title="Import one or more Excel Service Book files (.xlsm / .xlsx - DATA sheet) as teacher records" onclick="document.getElementById('sbXlsmImport').click()"><i>&#128215;</i><b>Import Service Book (.xlsm)</b></button>
                 <button type="button" class="ibtn admin-only" style="background:#0369a1;" onclick="toggleSingleStaffPanel(true)"><i>&#10133;</i><b>Add Single Staff</b></button>
                 <button type="button" class="ibtn" style="background:#64748b;" onclick="secAll(true)"><i>&#9662;</i><b>Expand all sections</b></button>
                 <button type="button" class="ibtn" style="background:#64748b;" onclick="secAll(false)"><i>&#9652;</i><b>Collapse all sections</b></button>
@@ -770,6 +771,7 @@
         </details>
         <input type="file" id="bulkStaffImport" accept="application/json,.json" style="display:none;" onchange="bulkImportStaffJSON(event)">
         <input type="file" id="bulkStaffExcel" accept=".xlsx,.xls,.csv" style="display:none;" onchange="bulkImportStaffExcel(event)">
+        <input type="file" id="sbXlsmImport" accept=".xlsm,.xlsx,.xlsb" multiple style="display:none;" onchange="importServiceBookXlsm(event)">
         <span id="topTeacherRecordCount" class="qcount"></span>
     </div>
 
@@ -6603,6 +6605,186 @@ function bulkImportStaffExcel(event) {
         } finally { event.target.value = ''; }
     };
     reader.readAsArrayBuffer(file);
+}
+
+/* ---------- Import SERVICE BOOK Excel (.xlsm / .xlsx) -> teacher record ----------
+   Reads the "DATA" sheet of the Excel service-book workbook (labels in col A, values in B/C/D) and fills the
+   Staff, ROPA option/pay and CAS fields. Pay history, leave register and promotion cells are NOT imported
+   (the tool calculates them itself; the Excel promotion cells are template defaults). */
+function sbxNorm(s){ return String(s==null?'':s).replace(/\s+/g,' ').trim().toLowerCase(); }
+function sbxTitle(s){ return String(s||'').trim().toLowerCase().replace(/(^|[\s(\-\/.])([a-z])/g,(m,a,b)=>a+b.toUpperCase()); }
+function sbxISO(v){
+  if (v===null || v===undefined || v==='') return '';
+  const pad=n=>String(n).padStart(2,'0');
+  if (typeof v==='number' && v>1000 && v<80000){ const d=new Date(Math.round((v-25569)*86400000)); return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate()); }
+  if (v instanceof Date && !isNaN(v)) return v.getFullYear()+'-'+pad(v.getMonth()+1)+'-'+pad(v.getDate());
+  const t=String(v).trim(); let m;
+  if ((m=t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+  if ((m=t.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return m[3]+'-'+pad(m[2])+'-'+pad(m[1]);
+  return '';
+}
+function sbxParseDataSheet(ws){
+  if(!ws || !ws['!ref']) throw new Error('DATA sheet is empty.');
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  const rows = {};                         // normalised label (col A) -> row number (first match wins)
+  for (let r=range.s.r; r<=Math.min(range.e.r,120); r++){
+    const c = ws[XLSX.utils.encode_cell({r:r,c:0})];
+    if (c && c.v!=null){ const k=sbxNorm(c.v); if(k && !(k in rows)) rows[k]=r+1; }
+  }
+  const rowOf = re => { const k=Object.keys(rows).find(k=>re.test(k)); return k?rows[k]:0; };
+  const val = (re,col) => { const r=rowOf(re); if(!r) return ''; const c=ws[(col||'B')+r]; return c && c.v!=null ? c.v : ''; };
+  const txt = (re,col) => String(val(re,col)).replace(/\s+/g,' ').trim();
+  const num = (re,col) => { const v=parseFloat(String(val(re,col)).replace(/,/g,'')); return isNaN(v)?0:v; };
+  const p = {};
+  p.staffName = txt(/^name of the staff/).toUpperCase();
+  if(!p.staffName) throw new Error('"Name of the Staff" not found in DATA sheet.');
+  p.school   = txt(/^school name/);
+  p.address  = txt(/^school address/);
+  p.sex      = /^f/i.test(String(val(/^school name/,'C')).trim()) ? 'F' : (/^m/i.test(String(val(/^school name/,'C')).trim()) ? 'M' : '');
+  p.desig    = txt(/^designation/);
+  p.qual     = txt(/^subj/);
+  p.dob      = sbxISO(val(/^dob/));
+  p.doj      = sbxISO(val(/^date of first joining/));
+  p.dojSchool= sbxISO(val(/^doj in this school/));
+  p.dor      = sbxISO(val(/^dor/));
+  p.approval = String(ws['C'+(rowOf(/^designation/)||5)] && ws['C'+(rowOf(/^designation/)||5)].v || '').replace(/\s+/g,' ').trim();   // C5 = approval no & date (under "APPROVAL NO & DATE:")
+  p.prevSchool = (function(){ const r=rowOf(/^date of first joining/); const c=ws['C'+r]; return c&&c.v!=null?String(c.v).replace(/\s+/g,' ').trim():''; })();
+  p.gp09     = num(/^grade pay ropa-09/) || num(/^grade pay \[1st\]/);
+  p.opt98    = sbxISO(val(/^date of option\/ effect \[ropa-98\]/));
+  p.pay98    = num(/^pay \[ropa-98\]/);
+  p.gp1      = num(/^grade pay \[1st\]/);
+  p.opt09    = sbxISO(val(/^date of option\/ effect \[ropa-09\]/));
+  p.pay09    = num(/^pay \[ropa-09\]/,'B') || num(/^pay \[ropa-09\]/,'D');
+  p.opt19    = sbxISO(val(/^date of option\/ effect \[ropa-19\]/));
+  p.hoi      = txt(/^status of hoi/);
+  p.admin    = txt(/^status of administration/) + ' ' + txt(/^status of administrator/);
+  p.email    = txt(/^mail id school/);
+  p.phone    = txt(/^hoi contact no/);
+  p.subdiv   = txt(/^school sub div/);
+  p.memo18   = txt(/^18 yrs fixation app memo/);
+  p.resol    = txt(/^resolution no/) ;
+  const r18 = rowOf(/^18 yrs w\.e\.f/); p.resol18 = r18 && ws['C'+r18] && ws['C'+r18].v!=null ? String(ws['C'+r18].v) : '';
+  return p;
+}
+function sbxToRecord(p){
+  const f = {};
+  const has = (id)=>document.getElementById(id);
+  const set = (id,v)=>{ if(v!=='' && v!=null) f[id]=v; };
+  const pickOpt = (id,v)=>{ const el=has(id); if(!el||!v) return ''; const o=Array.from(el.options||[]).find(o=>sbxNorm(o.value)===sbxNorm(v)); return o?o.value:''; };
+  // ---- 1. Staff & Service
+  set('staffName', p.staffName);
+  const dlOpt = Array.from(document.querySelectorAll('#designationOptions option')).map(o=>o.value).find(v=>sbxNorm(v)===sbxNorm(p.desig));
+  set('designation', dlOpt || sbxTitle(p.desig));
+  set('dob', p.dob); set('doj', p.doj);
+  f.empStatus = 'SUBSTANTIVE';
+  // ---- ROPA regimes
+  f.enableRopa90 = false;
+  f.enablePromotion = false;              // Excel promotion cells are template defaults -> add real promotion events by hand
+  const pre06 = p.doj && p.doj < '2006-01-01';
+  const gp = p.gp09 || p.gp1;
+  if (pre06){
+    f.enableRopa98 = true;
+    set('ropa98OptionDate', p.opt98 || p.doj);
+    set('ropa98BasicPay', p.pay98 || '');
+    set('ropa98Scale', pickOpt('ropa98Scale', String(p.gp1 || gp)));
+    f.enableRopa09 = true;
+    set('ropa09OptionDate', p.opt09 || '2006-01-01');
+  } else {
+    f.enableRopa98 = false;
+    f.enableRopa09 = true;
+    set('ropa09OptionDate', p.opt09 || p.doj);
+    set('ropa09GradePay', pickOpt('ropa09GradePay', String(gp)));
+    if (p.pay09 && gp && p.pay09 > gp) set('ropa09BandPay', p.pay09 - gp);   // Excel pay = band pay + GP
+  }
+  set('ropa19OptionDate', p.opt19);
+  // ---- CAS / school details
+  set('casSex', p.sex);
+  set('casQualification', p.qual);
+  set('casApprovalNo', p.approval);
+  set('casDojCurrentSchool', p.dojSchool || p.doj);
+  set('casPrevSchool', p.prevSchool);
+  set('casSchoolAddress', p.address);
+  set('casSubDivision', sbxTitle(p.subdiv));
+  set('casEmail', p.email);
+  if (p.phone) set('casContactNo', String(p.phone).replace(/\.0+$/,'') + ' [ HOI ]');
+  set('casHoiStatus', pickOpt('casHoiStatus', p.hoi.replace(/\s+/g,'-')));
+  f.casGovType = /admin/i.test(p.admin) && !/managing|committee/i.test(p.admin) ? 'Administrator' : 'MC';
+  // 18-year approval memo "2013/1(2)/S ; dated : 14-11-2025"
+  const mm = p.memo18.match(/^\s*([^;]*?)\s*\/\s*S\b[^;]*;?\s*dated?\s*:?\s*(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{4})/i);
+  if (mm){ set('casDiApprovalMemoNo', mm[1].trim()); set('casDiApprovalMemoDate', sbxISO(mm[2])); }
+  // resolution "33 Dated: 01-11-2025" (from the 18-YRS row, or the RESOLUTION cell if filled)
+  const clean = s => String(s||'').replace(/[_\s]+/g,' ').trim();
+  const rs = /\d/.test(p.resol) ? clean(p.resol) : clean(p.resol18);
+  if (/\d/.test(rs)) set('casResolutionNo', rs);
+  return {
+    version: 5, savedAt: new Date().toISOString(), staffName: p.staffName,
+    fields: f, promoEvents: [], periods: [], masterMlEntries: [], transferEvents: [], casPriorSchools: []
+  };
+}
+
+function sbxResetForm(){   // same clearing as "New" teacher, without the confirm box
+  document.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
+    if (['dashboardJsonImport','savedTeacherSelect','topSavedTeacherSelect','sbXlsmImport'].includes(el.id) || el.type==='file') return;
+    if (el.type === 'checkbox') el.checked = false;
+    else if (el.tagName === 'SELECT') el.selectedIndex = 0;
+    else el.value = '';
+  });
+  periods = []; masterMlEntries = []; transferEvents = []; idCounter = 1;
+  restorePromoExtraRows([]);
+  const ps = document.getElementById('casPriorSchoolsList'); if (ps) ps.innerHTML = '';
+  casPriorSchoolSeq = 0;
+}
+function importServiceBookXlsm(event){
+  const status = document.getElementById('dataSaveStatus');
+  const say = (msg, ok) => { if (status){ status.style.color = ok ? '#065f46' : '#b91c1c'; status.textContent = msg; } };
+  const files = Array.from(event.target.files || []);
+  const done = () => { event.target.value = ''; };
+  if (!files.length) return;
+  if (!isAdmin){ say('Please log in as admin to import a service book.', false); return done(); }
+  if (typeof XLSX === 'undefined'){ say('Excel library could not load (check internet connection) - try again.', false); return done(); }
+  Promise.all(files.map(file => new Promise(resolve => {
+    const rd = new FileReader();
+    rd.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });   // raw serials (no timezone shift)
+        const name = wb.SheetNames.find(n => n.trim().toUpperCase() === 'DATA');
+        if (!name) throw new Error('no "DATA" sheet');
+        resolve({ file: file.name, p: sbxParseDataSheet(wb.Sheets[name]) });
+      } catch (err) { resolve({ file: file.name, err: err.message }); }
+    };
+    rd.onerror = () => resolve({ file: file.name, err: 'could not read file' });
+    rd.readAsArrayBuffer(file);
+  }))).then(results => {
+    const good = results.filter(r => r.p), bad = results.filter(r => r.err);
+    if (!good.length){ say('Service book import failed: ' + bad.map(b => b.file + ' - ' + b.err).join('; '), false); return done(); }
+    const curSchool = document.getElementById('schoolName')?.value || '';
+    const xlSchool = (good[0].p.school || '').trim();
+    let useXlSchool = false;
+    if (xlSchool && sbxNorm(xlSchool) !== sbxNorm(curSchool))
+      useXlSchool = confirm('The Excel service book is of school:\n' + xlSchool + '\n\nOK = use this school\'s name, address, contact, e-mail and HOI/MC details.\nCancel = keep the current school (' + curSchool + ') and skip those school fields.');
+    const records = getTeacherRecords();
+    const clash = good.filter(r => records[teacherRecordKey(r.p.staffName)]).map(r => r.p.staffName);
+    if (clash.length && !confirm('Already saved: ' + clash.join(', ') + '\n\nOverwrite the imported fields (name, dates, ROPA option/pay, CAS details) of the saved record(s)? Leave periods, events and other saved data are kept.')) return done();
+    let firstKey = '', added = 0, updated = 0;
+    good.forEach(r => {
+      const rec = sbxToRecord(r.p);
+      rec.fields.schoolName = (useXlSchool && xlSchool) ? xlSchool : curSchool;
+      if (!useXlSchool && xlSchool) ['casSchoolAddress','casSubDivision','casEmail','casContactNo','casHoiStatus','casGovType'].forEach(k => delete rec.fields[k]);
+      const key = teacherRecordKey(rec.staffName);
+      if (records[key]){
+        const ex = records[key];
+        ex.fields = Object.assign({}, ex.fields || {}, rec.fields);
+        ex.staffName = ex.staffName || rec.staffName; ex.savedAt = rec.savedAt; updated++;
+      } else { records[key] = rec; added++; }
+      if (!firstKey) firstKey = key;
+    });
+    setTeacherRecords(records);
+    refreshTeacherRecordList(firstKey);
+    try { sbxResetForm(); applyDashboardState(records[firstKey]); dashboardSaveArmed = true; refreshTeacherRecordList(firstKey); }
+    catch (err) { console.error(err); }
+    say('✓ Service book import: ' + added + ' added, ' + updated + ' updated' + (bad.length ? ', ' + bad.length + ' failed (' + bad.map(b => b.file).join(', ') + ')' : '') + '. Now showing ' + records[firstKey].staffName + ' - check Promotion / pay events and save.', true);
+    done();
+  });
 }
 
 function downloadStaffExcelTemplate() {
