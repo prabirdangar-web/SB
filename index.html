@@ -5708,40 +5708,69 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const memoExistingScaleDisplay = String(memoExisting.scaleLabel || '').replace(/^Rs\.\s*/i, '');
     const fixedScaleDisplay = String(fixed.scaleLabel || '').replace(/^Rs\.\s*/i, '');
 
+    /* ---- Memorandum text helpers: follow DI (S.E.) Bankura template word-for-word ---- */
+    const mDate = d => casFmt(d).replace(/-/g, '/');
+    const mParts = (str, fallbackDist) => {
+        const t = String(str || '').replace(/\s+/g, ' ').trim();
+        const poM = t.match(/P\.?\s*O\.?\s*[:\-–.]*\s*([^,;]+?)(?=\s*(?:[,;]|P\.?\s*S\.?\b|BLOCK|SUB|DIST|PIN|$))/i);
+        const dM = t.match(/DIST(?:RICT)?\.?\s*[:\-–.]*\s*([A-Za-z .]+?)(?=\s*(?:[,;]|PIN|$))/i);
+        let name = t.split(/[,;]?\s*P\.?\s*O\b\.?/i)[0].replace(/[,;\s]+$/, '').trim();
+        return { name: name || '________________', po: poM ? poM[1].trim() : '________________', dist: dM ? dM[1].trim() : (fallbackDist || '________________') };
+    };
+    const mLvl = lbl => { const m = String(lbl || '').match(/Level[-\s]*(\d+)/i); return m ? m[1] : String(lbl || '').replace(/^Rs\.\s*/i, ''); };
+    const curP = mParts(schoolName + (schoolAddr ? ', ' + schoolAddr : ''), district);
+    curP.name = schoolName || curP.name;
+    const firstRaw = (priorSchools[0] && priorSchools[0].name) || prevSchool || '';
+    const norm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const firstP = firstRaw ? mParts(firstRaw, district) : null;
+    const twoSchools = !!(firstP && norm(firstP.name) && norm(firstP.name) !== norm(curP.name) && !norm(curP.name).startsWith(norm(firstP.name)));
+    const firstJoinDate = (priorSchools[0] && priorSchools[0].doj) || doj;
+    const resM = String(resolutionNo).match(/^(.*?)[,;\s]*dated?\s*[:\-.]*\s*(.+)$/i);
+    const resNoTxt = resM ? resM[1].trim() : resolutionNo;
+    const resDateTxt = resM ? resM[2].trim().replace(/-/g, '/') : '________________';
+    const mcWord = govType === 'MC' ? 'M.C. Resolution' : 'Order';
+    const yrs = milestoneWord.toLowerCase();
+    const memoGo = String(goRef).replace(/,?\s*as per ROPA-\d+\s*$/i, '').replace(/,\s*dated/i, ' dated');
+    const regimeSp = String(regimeName).replace('-', ' ');
+    const opening = twoSchools
+        ? `${sriSmt} <b>${staffName}</b> first joined on <b>${mDate(firstJoinDate)}</b> as an approved ${designation} at <b>${firstP.name}</b>, P.O: ${firstP.po}, Dist:- ${firstP.dist}, now ${heShe} is acting as ${designation} of <b>${curP.name}</b>, P.O. ${curP.po}, Dist-${curP.dist}.`
+        : `${sriSmt} <b>${staffName}</b> first joined on <b>${mDate(firstJoinDate)}</b> as an approved ${designation} at <b>${curP.name}</b>, P.O: ${curP.po}, Dist:- ${curP.dist}, now ${heShe} is acting as ${designation} of the said school.`;
+    const rowTd = 'padding:2px 4px;vertical-align:top;';
+
     const doc8 = `
         <div class="cas-di-office-memo">
         <div class="memo-header" style="text-align:center;">
             <img src="${CAS_EMBLEM_B64}" alt="State Emblem of India" class="cas-emblem" style="display:block;width:auto;height:75px;max-width:45mm;object-fit:contain;margin:0 auto 3px auto;">
-            <div class="di-title" style="font-weight:bold;">Govt of West Bengal</div>
-            <div class="di-office" style="font-weight:bold;">Office of the District Inspector of School (S.E.)</div>
-            <div style="font-weight:bold;">${district}</div>
-            <div style="border-bottom:1px solid #000;margin:4px auto 0;width:96%;"></div>
-            <div class="di-memo" style="text-decoration:underline;font-weight:bold;margin-top:6px;">OFFICE MEMORANDUM</div>
+            <div class="di-title" style="font-weight:bold;">Govt. of West Bengal</div>
+            <div class="di-office" style="font-weight:bold;">Office of the District Inspector of Schools (S.E),</div>
+            <div style="font-weight:bold;">${district}.</div>
+            <div class="di-memo" style="text-decoration:underline;font-weight:bold;margin-top:10px;">OFFICE MEMORANDUM</div>
         </div>
         <div class="memo-body">
-        <p style="text-align:justify;margin-top:12px;">${serviceNarrative} As per resolution adopted in the ${govType === 'MC' ? 'Managing Committee' : 'Administrator'} of the said school vide ${govOrderWord} No. ${resolutionNo}, it reveals that ${heShe} has completed ${milestoneWord.toLowerCase()} of continuous and satisfactory service on ${casFmt(completionDate)}.</p>
-        <p style="text-align:justify;">In terms of ${regimeName}, vide ${goRef}, ${sriSmt} ${staffName}, ${designation} of the said school, is hereby allowed to draw the raised pay of Rs. ${fixed.payLabel} in ${fixed.scaleLabel}${fixed.cellLabel ? ', Cell-' + fixed.cellLabel : ''} w.e.f. ${casFmt(memoEffectDate)}, as per ${hisHer} option, on completion of ${milestoneWord.toLowerCase()} of continuous and satisfactory service. ${hisHer[0].toUpperCase() + hisHer.slice(1)} pay is hereby fixed in the following manner.</p>
-        <p style="margin:10px 0 2px;">1. ${hisHer[0].toUpperCase() + hisHer.slice(1)} existing Basic Pay as on ${casFmt(memoExistingPayDate)} in the ${memoExistingScaleDisplay}${memoExisting.cellLabel ? ' in Cell-' + memoExisting.cellLabel : ''} &nbsp;&nbsp;:&nbsp;&nbsp; <strong>Rs. ${existingNum.toLocaleString('en-IN')}</strong></p>
-        <p style="margin:10px 0 2px;">2.a) Allowed Normal Increment [if required] &nbsp;&nbsp;:&nbsp;&nbsp; <strong>Rs. ${normalIncrementAmountForMemo.toLocaleString('en-IN')}</strong> <span style="font-size:.72em;font-weight:400;">[ i.e. Next Pay: Rs. ${normalPayNum.toLocaleString('en-IN')} in ${normalNextPayLabel} ]</span></p>
-        <p style="margin:2px 0 2px;">&nbsp;&nbsp;&nbsp;b) Allowed one Additional Increment for completion of ${milestoneWord.toLowerCase()} Service &nbsp;&nbsp;:&nbsp;&nbsp; <strong>Rs. ${nextPayDetails.amount.toLocaleString('en-IN')}</strong> <span style="font-size:.72em;font-weight:400;white-space:nowrap;">[ i.e. Next Pay: Rs. ${nextPayDetails.nextPay.toLocaleString('en-IN')} in ${nextPayDetails.nextLabel || ''} ]</span></p>
-        <p style="margin:2px 0 10px;">&nbsp;&nbsp;&nbsp;c) Pay finally fixed w.e.f. ${casFmt(memoEffectDate)} in the ${fixedScaleDisplay}${fixed.cellLabel ? ' in Cell-' + fixed.cellLabel : ''} &nbsp;&nbsp;:&nbsp;&nbsp; <strong>Rs. ${fixedNum.toLocaleString('en-IN')}</strong></p>
-        <p style="font-weight:bold;">Date of Next Increment: ${casFmt(memoDni)}</p>
+        <p style="text-align:justify;margin-top:12px;">${opening} As per resolution adopted in the ${govType === 'MC' ? 'Managing Committee' : 'Administrator'} of said school Vide ${mcWord} No: ${resNoTxt} Date: ${resDateTxt} it reveals that ${heShe} has completed ${yrs} of continuous and satisfactory service on <b>${mDate(completionDate)}</b>.</p>
+        <p style="text-align:justify;">In terms of ${regimeSp} Vide ${memoGo}, ${sriSmt} <b>${staffName}</b>, ${designation} of said school is hereby allowed to draw in the raising Pay to Rs. <b>${fixedNum.toLocaleString('en-IN')}/-</b> in the Level ${mLvl(fixed.scaleLabel)}${fixed.cellLabel ? ' Cell ' + fixed.cellLabel : ''} w.e.f. <b>${mDate(memoEffectDate)}</b> as per ${hisHer} option for completion of ${yrs} continuous and satisfactory service.</p>
+        <p style="font-weight:bold;text-decoration:underline;margin-top:10px;">${hisHer[0].toUpperCase() + hisHer.slice(1)} Pay is hereby fixed in the following manner:-</p>
+        <table style="width:96%;margin-left:4%;border-collapse:collapse;font-weight:bold;">
+            <tr><td style="${rowTd}width:5%;">1.</td><td style="${rowTd}width:58%;">${hisHer[0].toUpperCase() + hisHer.slice(1)} existing Basic Pay as on ${mDate(memoExistingPayDate)}.<br>In the Level ${mLvl(memoExisting.scaleLabel)}${memoExisting.cellLabel ? ' Cell ' + memoExisting.cellLabel : ''}</td><td style="${rowTd}">: Basic Pay Rs. ${existingNum.toLocaleString('en-IN')}/-</td></tr>
+            <tr><td style="${rowTd}"></td><td style="${rowTd}">a) Allowed Normal Increment (If required)</td><td style="${rowTd}">: Rs. ${normalIncrementAmountForMemo.toLocaleString('en-IN')}/-</td></tr>
+            <tr><td style="${rowTd}"></td><td style="${rowTd}">b) Allowed one Addl. Increment for<br>&nbsp;&nbsp;&nbsp;&nbsp;completion of ${yrs} Service</td><td style="${rowTd}vertical-align:bottom;">: Rs. ${nextPayDetails.amount.toLocaleString('en-IN')}/-</td></tr>
+            <tr><td style="${rowTd}"></td><td style="${rowTd}">c) Pay finally fixed w.e.f. ${mDate(memoEffectDate)}<br>&nbsp;&nbsp;&nbsp;&nbsp;In the Level ${mLvl(fixed.scaleLabel)}${fixed.cellLabel ? ' Cell ' + fixed.cellLabel : ''}</td><td style="${rowTd}">: Basic Pay Rs. ${fixedNum.toLocaleString('en-IN')}/-</td></tr>
+        </table>
+        <p style="font-weight:bold;margin:18px 0 0 6%;">Date of next increment on ${mDate(memoDni)}</p>
         </div>
         <div class="memo-footer">
-        <p style="text-align:center;font-weight:bold;margin-top:14px;">Verified and Found Correct</p>
-        <table style="width:100%;margin-top:16mm;"><tr>
-            <td style="width:50%;text-align:center;">_ _ _ _ _ _ _ _ _ _ _ _ _<br>Assistant Inspector of Schools (S.E.),<br>${district}</td>
-            <td style="width:50%;text-align:center;">_ _ _ _ _ _ _ _ _ _ _ _ _<br>District Inspector of Schools (S.E.),<br>${district}</td>
+        <p style="font-weight:bold;margin-top:14px;">Verified &amp; found Correct</p>
+        <table style="width:100%;margin-top:16mm;font-weight:bold;"><tr>
+            <td style="width:50%;text-align:center;">Assistant Inspector of Schools(SE)<br>${district}</td>
+            <td style="width:50%;text-align:center;">District Inspector of Schools(S.E),<br>${district}</td>
         </tr></table>
-        <p style="margin-top:20mm;">Memo No.                    _ _ _ _ _ _ _ _ _ _ _ _ _                   &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Date:_ _ _ _ _ _ _ _ _ _ _ _ _                                         </p>
-        <div style="height:20mm;" title="Space reserved for District Inspector's Office (DI Off) seal/stamp"></div>
-        <p style="margin:8px 0 2px;">Copy forwarded for information and taking necessary action to:</p>
-        <ol style="font-size:.9rem;margin:2px 0;">
-            <li>The ${hoiStatus} of ${fullSchool}</li>
-            <li>${sriSmt} ${staffName}; ${designation}; ${fullSchool}</li>
+        <table style="width:100%;margin-top:14mm;font-weight:bold;"><tr><td style="width:55%;">Memo No.</td><td>Date:</td></tr></table>
+        <p style="margin:10px 0 2px;font-weight:bold;">Copy forwarded for information and taking necessary action to:</p>
+        <ol style="margin:2px 0;font-weight:bold;" type="1">
+            <li>The ${hoiStatus} of<br>${curP.name}, P.O. ${curP.po}, Dist-${curP.dist}</li>
+            <li>${sriSmt} ${staffName}, ${designation} of<br>${curP.name}, P.O. ${curP.po}, Dist-${curP.dist}</li>
         </ol>
-        <div style="border-top:1px dotted #000;width:70mm;margin:16px 0 2px auto;"></div>
-        <p style="text-align:right;margin-top:0;">District Inspector of Schools (S.E.),<br>${district}</p>
+        <p style="text-align:right;margin-top:14mm;font-weight:bold;">District Inspector of Schools(S.E),<br>${district}</p>
         </div>
         </div>`;
 
