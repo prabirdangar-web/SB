@@ -5496,7 +5496,20 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const subDivision = document.getElementById('casSubDivision').value || '';
     const contactNo = document.getElementById('casContactNo').value || '';
     const email = document.getElementById('casEmail').value || '';
-    const priorSchools = casGetPriorSchools();
+    // All schools before the present one. If the multi-school list is empty but the
+    // "Previous School" box is filled (and is not the present school), use it as the first school
+    // so every document that describes the service period names BOTH / ALL schools.
+    const priorSchools = (function () {
+        const list = casGetPriorSchools();
+        if (list.length) return list;
+        const pv = String(prevSchool || '').trim();
+        const nz = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const pvName = nz(pv.split(/[,;]?\s*P\.?\s*O\b/i)[0]);
+        if (!pv || !pvName || nz(schoolName).startsWith(pvName) || pvName.startsWith(nz(schoolName))) return list;
+        if (!(dojCurrentSchool instanceof Date) || isNaN(dojCurrentSchool) || !(doj instanceof Date) || dojCurrentSchool.getTime() <= doj.getTime()) return list;
+        const dol = new Date(dojCurrentSchool); dol.setDate(dol.getDate() - 1);
+        return [{ name: pv, doj: doj, dol: dol }];
+    })();
 
     const milestoneWord = CAS_MILESTONE_LABEL[type];
     const milestoneWordBn = CAS_MILESTONE_BN[type];
@@ -5552,7 +5565,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const doc3 = `
         <p>To<br>${authorityRecipient}<br>Through the ${hoiStatus},<br>${schoolName}<br>${schoolAddr}</p>
         <p style="margin-top:16px;"><strong>Subject:</strong> Declaration cum Application cum Option for availing the benefit of Career Advancement Scheme for completion of ${milestoneWord} continuous service under ${regimeName}.</p>
-        <p style="text-align:justify;"><strong>I, ${sriSmt} ${staffName}, ${designation},</strong> hereby state that I have joined service on ${casFmt(doj)} and have completed a full ${milestoneWord.toLowerCase()} of continuous and satisfactory service on ${casFmt(completionDate)}. ${priorSchools.length ? `My service history, including my previous school service, is as follows: ${priorSchools.map((s, i) => `${s.name} (${casFmt(s.doj || (i === 0 ? doj : null))} to ${s.dol ? casFmt(s.dol) : 'till date'})`).join('; ')}. I am presently serving at ${fullSchool} since ${casFmt(dojCurrentSchool)}.` : `I am serving continuously and satisfactorily at ${fullSchool}.`}</p>
+        <p style="text-align:justify;"><strong>I, ${sriSmt} ${staffName}, ${designation},</strong> hereby state that I first joined service on ${casFmt((priorSchools[0] && priorSchools[0].doj) || doj)} and have completed a full ${milestoneWord.toLowerCase()} of continuous and satisfactory service on ${casFmt(completionDate)}. ${priorSchools.length ? `My service history, including my previous school service, is as follows: ${priorSchools.map((s, i) => `${s.name} (${casFmt(s.doj || (i === 0 ? doj : null))} to ${s.dol ? casFmt(s.dol) : 'till date'})`).join('; ')}. I am presently serving at ${fullSchool} since ${casFmt(dojCurrentSchool)}.` : `I am serving continuously and satisfactorily at ${fullSchool}.`}</p>
         <p style="text-align:justify;">Hence, in terms of ${regimeName}, vide ${goRef}, I do hereby opt to avail the benefit of Career Advancement Scheme for completion of ${milestoneWord} of continuous service with effect from ${casFmt(effectDate)}, i.e. w.e.f. ${isWindowA ? 'my date of next increment' : 'my date of entitlement'}.</p>
         <p style="text-align:justify;">I therefore request the ${authorityShort} to kindly take necessary arrangements to accord approval from the end of the ${diOffice} ${district} in my favour for availing the ${milestoneWord.toLowerCase()} pay-fixation benefit w.e.f. ${casFmt(effectDate)} as per ${regimeName} rules.</p>
         <p style="text-align:justify;">I further state that my present Basic Pay is ${existing.payLabel} in the pay scale/level ${existing.scaleLabel}.</p>
@@ -5732,8 +5745,11 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const yrs = milestoneWord.toLowerCase();
     const memoGo = String(goRef).replace(/,?\s*as per ROPA-\d+\s*$/i, '').replace(/,\s*dated/i, ' dated');
     const regimeSp = String(regimeName).replace('-', ' ');
+    const laterPrior = priorSchools.slice(1).map(x => mParts(x.name, district))
+        .filter(x => norm(x.name) && norm(x.name) !== norm(curP.name));
+    const laterTxt = laterPrior.map(x => ` &amp; then at <b>${x.name}</b>, P.O: ${x.po}, Dist:- ${x.dist}`).join('');
     const opening = twoSchools
-        ? `${sriSmt} <b>${staffName}</b> first joined on <b>${mDate(firstJoinDate)}</b> as an approved ${designation} at <b>${firstP.name}</b>, P.O: ${firstP.po}, Dist:- ${firstP.dist}, now ${heShe} is acting as ${designation} of <b>${curP.name}</b>, P.O. ${curP.po}, Dist-${curP.dist}.`
+        ? `${sriSmt} <b>${staffName}</b> first joined on <b>${mDate(firstJoinDate)}</b> as an approved ${designation} at <b>${firstP.name}</b>, P.O: ${firstP.po}, Dist:- ${firstP.dist}${laterTxt}, now ${heShe} is acting as ${designation} of <b>${curP.name}</b>, P.O. ${curP.po}, Dist-${curP.dist}.`
         : `${sriSmt} <b>${staffName}</b> first joined on <b>${mDate(firstJoinDate)}</b> as an approved ${designation} at <b>${curP.name}</b>, P.O: ${curP.po}, Dist:- ${curP.dist}, now ${heShe} is acting as ${designation} of the said school.`;
     const rowTd = 'padding:2px 4px;vertical-align:top;';
 
@@ -5995,6 +6011,7 @@ function startRopaSync(){
     try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(teacherRecordsCache)); }catch(e){}
     snapshotSyncedState(teacherRecordsCache);
     if(!docSnap.metadata.hasPendingWrites) setSyncStatus('☁ Synced', '#065f46');
+    try { ropaRestoreFromCloudOnce(); } catch (e) { console.error(e); }
   } else {
     teacherRecordsCache = {};
     snapshotSyncedState({});
@@ -6268,6 +6285,7 @@ function loadTeacherRecordByKey(key) {
         const records = getTeacherRecords();
         if (!records[key]) throw new Error('Teacher record not found.');
         applyDashboardState(records[key]);
+        try { localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(records[key])); } catch (e) {}
         dashboardSaveArmed = true;
         refreshTeacherRecordList(key);
     } catch (err) {
@@ -7001,6 +7019,39 @@ function casPrintAll() {
 
 // Start one-way auto-save only after the user has explicitly saved/loaded data once.
 armDashboardAutoSave();
+
+/* Keep the last saved / loaded teacher on screen after refresh or reopening the page,
+   instead of falling back to the built-in example name in the form. */
+let ropaRestoredKey = '', ropaRestoredAt = '', ropaCloudRestoreDone = false;
+function ropaRestoreLastTeacher() {
+    try {
+        const raw = localStorage.getItem(DASHBOARD_STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (!data || !data.fields || !String(data.staffName || '').trim()) return;
+        applyDashboardState(data);
+        ropaRestoredKey = teacherRecordKey(data.staffName);
+        ropaRestoredAt = data.savedAt || '';
+        dashboardSaveArmed = true;
+        refreshTeacherRecordList(ropaRestoredKey);
+        const status = document.getElementById('dataSaveStatus');
+        if (status) { status.style.color = '#065f46'; status.textContent = '✓ Reopened last teacher: ' + data.staffName; }
+    } catch (e) { console.error('Restore last teacher failed:', e); }
+}
+function ropaRestoreFromCloudOnce() {
+    if (ropaCloudRestoreDone) return;
+    ropaCloudRestoreDone = true;
+    if (!ropaRestoredKey) return;
+    const rec = (teacherRecordsCache || {})[ropaRestoredKey];
+    if (!rec) return;
+    if (String(rec.savedAt || '') > String(ropaRestoredAt || '')) {
+        applyDashboardState(rec);
+        try { localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(rec)); } catch (e) {}
+    }
+    refreshTeacherRecordList(ropaRestoredKey);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(ropaRestoreLastTeacher, 0));
+else setTimeout(ropaRestoreLastTeacher, 0);
 </script>
 
 <script>document.addEventListener('DOMContentLoaded', casInitDefaultStaffData);</script>
