@@ -6037,7 +6037,7 @@ let ropaUnsub = null;
 function dashboardFieldState() {
     const state = {};
     document.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
-        if (el.id === 'dashboardJsonImport' || el.id === 'savedTeacherSelect' || el.id === 'topSavedTeacherSelect') return;
+        if (el.id === 'dashboardJsonImport' || el.id === 'savedTeacherSelect' || el.id === 'topSavedTeacherSelect' || el.type === 'file') return;
         state[el.id] = el.type === 'checkbox' ? el.checked : el.value;
     });
     return state;
@@ -6187,7 +6187,7 @@ function applyDashboardState(data) {
     const fields = data.fields || {};
     Object.keys(fields).forEach(id => {
         const el = document.getElementById(id);
-        if (!el || id === 'dashboardJsonImport' || id === 'savedTeacherSelect') return;
+        if (!el || id === 'dashboardJsonImport' || id === 'savedTeacherSelect' || el.type === 'file') return;   // file inputs cannot be set by script
         if (el.type === 'checkbox') el.checked = !!fields[id];
         else el.value = fields[id] ?? '';
     });
