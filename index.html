@@ -1441,7 +1441,7 @@
     </div>
 
     <div class="grid-inputs padlh-box" id="padlhPanel">
-<div class="form-group" style="grid-column:1/-1;"><label style="display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="padOn" checked style="margin-top:3px;"> <span><b>Print school letterhead</b> (same style as the Pension portal) &mdash; replaces the blank pad space. Type the UDISE code and the school details are fetched automatically. Untick to keep the blank space for a pre-printed pad.</span></label></div><div class="form-group"><label>UDISE Code of School</label><input type="text" id="padUdise" value="19132104401" inputmode="numeric" maxlength="11" placeholder="11-digit UDISE"><div style="margin-top:4px;"><button type="button" onclick="padlhFetch(true)" style="padding:3px 10px;cursor:pointer;">&#128269; Fetch school details</button><span id="padStatus" class="padlh-st"></span></div></div><div class="form-group"><label>School Name in Bengali</label><input type="text" id="padNameBn" value="তালডাংরা ফুলমতি উচ্চ বিদ্যালয় (উ.মা.)" placeholder=""></div><div class="form-group"><label>Estd. (year)</label><input type="text" id="padEstd" value="1956" placeholder=""></div><div class="form-group"><label>Index No.</label><input type="text" id="padIndexNo" value="U1-083" placeholder=""></div><div class="form-group"><label>H.S. Code</label><input type="text" id="padHsCode" value="114071" placeholder=""></div><div class="form-group"><label>VTC Code</label><input type="text" id="padVtcCode" value="5006" placeholder=""></div><div class="form-group"><label>Landline No.</label><input type="text" id="padLandline" value="03243-265114" placeholder=""></div>
+<div class="form-group" style="grid-column:1/-1;"><label style="display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="padOn" checked style="margin-top:3px;"> <span><b>Print school letterhead</b> (same style as the Pension portal) &mdash; replaces the blank pad space. Type the UDISE code and the school details are fetched automatically. Untick to keep the blank space for a pre-printed pad.</span></label></div><div class="form-group"><label>UDISE Code of School</label><input type="text" id="padUdise" value="19132104401" inputmode="numeric" maxlength="11" placeholder="11-digit UDISE"><div style="margin-top:4px;"><button type="button" onclick="padlhFetch(true)" style="padding:3px 10px;cursor:pointer;">&#128269; Fetch school details</button><button type="button" onclick="padlhWeb()" style="padding:3px 10px;cursor:pointer;margin-left:6px;" title="First time only: open UDISE+ Know Your School, copy name / address here">&#127760; Open UDISE+ (first time)</button><span id="padStatus" class="padlh-st"></span></div></div><div class="form-group"><label>School Name in Bengali</label><input type="text" id="padNameBn" value="তালডাংরা ফুলমতি উচ্চ বিদ্যালয় (উ.মা.)" placeholder=""></div><div class="form-group"><label>Estd. (year)</label><input type="text" id="padEstd" value="1956" placeholder=""></div><div class="form-group"><label>Index No.</label><input type="text" id="padIndexNo" value="U1-083" placeholder=""></div><div class="form-group"><label>H.S. Code</label><input type="text" id="padHsCode" value="114071" placeholder=""></div><div class="form-group"><label>VTC Code</label><input type="text" id="padVtcCode" value="5006" placeholder=""></div><div class="form-group"><label>Landline No.</label><input type="text" id="padLandline" value="03243-265114" placeholder=""></div>
     </div>
     <div class="grid-inputs">
         <div class="form-group">
@@ -7440,17 +7440,18 @@ else setTimeout(ropaRestoreLastTeacher, 0);
         function padWord(e) {
             const t = q => { const n = e.querySelector(q); return n ? n.textContent.trim() : ''; };
             const x = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+            const fs = (q, dflt) => { const n = e.querySelector(q); return (n && n.style.fontSize) || dflt; };
             const info = [].map.call(e.querySelectorAll('.ph-info > span:not(.sep)'), n => n.textContent.trim()).join('   |   ');
             const row = [].map.call(e.querySelectorAll('.ph-row > span:not(.sep)'), n => n.textContent.trim()).join('      ');
             const en = t('.ph-en'), bn = t('.ph-bn'), es = t('.ph-estd'), ad = t('.ph-addr');
             return '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;font-family:Arial,\'Nirmala UI\',sans-serif;">' +
-                (info ? '<tr><td align="center" style="background:#f0f0f0;border:1px solid #000;padding:2pt;font-size:8.5pt;font-weight:bold;">' + x(info) + '</td></tr>' : '') +
+                (info ? '<tr><td align="center" style="background:#f0f0f0;border:1px solid #000;padding:2pt;font-size:' + fs('.ph-info', '8.5pt') + ';font-weight:bold;">' + x(info) + '</td></tr>' : '') +
                 '<tr><td align="center" style="border-top:3pt solid #000;border-bottom:2.5pt solid #000;padding:4pt 2pt;">' +
-                (en ? '<div style="font-size:19pt;font-weight:bold;color:#0a4f8f;text-transform:uppercase;">' + x(en) + '</div>' : '') +
-                (bn ? '<div style="font-size:16pt;font-weight:bold;color:#1a1a1a;">' + x(bn) + '</div>' : '') +
+                (en ? '<div style="font-size:' + fs('.ph-en', '19pt') + ';font-weight:bold;color:#0a4f8f;text-transform:uppercase;">' + x(en) + '</div>' : '') +
+                (bn ? '<div style="font-size:' + fs('.ph-bn', '16pt') + ';font-weight:bold;color:#1a1a1a;">' + x(bn) + '</div>' : '') +
                 (es ? '<div style="font-size:10pt;font-weight:bold;">' + x(es) + '</div>' : '') + '</td></tr>' +
-                ((ad || row) ? '<tr><td align="center" style="background:#f7f7f7;border-bottom:1pt solid #000;padding:2pt;font-size:9pt;">' +
-                    (ad ? '<div style="font-weight:bold;font-size:10.5pt;">' + x(ad) + '</div>' : '') + x(row) + '</td></tr>' : '') + '</table>';
+                ((ad || row) ? '<tr><td align="center" style="background:#f7f7f7;border-bottom:1pt solid #000;padding:2pt;font-size:' + fs('.ph-row', '8.5pt') + ';">' +
+                    (ad ? '<div style="font-weight:bold;font-size:' + fs('.ph-addr', '10.5pt') + ';">' + x(ad) + '</div>' : '') + x(row) + '</td></tr>' : '') + '</table>';
         }
         function saveDoc() {
             const parts = [];
@@ -8626,7 +8627,7 @@ window.printAnnex98 = function () {
 <script>
 window.PADLH_CFG = {
   nameId: 'schoolName', addrId: 'casSchoolAddress', emailId: 'casEmail', mobileId: 'casContactNo',
-  wrapClass: 'cas-letterhead-space padlh-wrap',
+  wrapClass: 'cas-letterhead-space padlh-wrap', widthMm: 174,
   getMobile: function(){ var e = document.getElementById('casContactNo'); return e ? String(e.value || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim() : ''; },
   mobileValue: function(v){ return v + ' [ HOI ]'; },
   label: function(){ var e = document.getElementById('casHoiStatus'); return /teacher/i.test(e ? e.value : '') ? 'T.I.C.' : 'H.M.'; },
@@ -8678,6 +8679,39 @@ window.PADLH_CFG = {
     };
   }
 
+  /* ---- auto-fit: shrink each line so long names / addresses / contacts stay inside the letterhead width ---- */
+  var _cv, MM = 96 / 25.4;
+  function tw(txt, weight, pt, ls){
+    try{ _cv = _cv || document.createElement('canvas'); var c = _cv.getContext('2d');
+      c.font = weight + ' ' + (pt * 96 / 72) + 'px "Noto Sans Bengali","Nirmala UI","Segoe UI",Arial,sans-serif';
+      return c.measureText(String(txt)).width + (ls || 0) * String(txt).length; }catch(e){ return String(txt).length * pt * 0.6; }
+  }
+  function fitPt(txts, weight, base, min, availMm, fixedMm, ls){
+    var avail = availMm * MM * 0.96 - (fixedMm || 0) * MM, tot = 0;
+    [].concat(txts).forEach(function(t){ tot += tw(t, weight, base, ls); });
+    if (!tot || tot <= avail || avail <= 0) return base;
+    return Math.max(min, Math.floor(base * avail / tot * 10) / 10);
+  }
+
+  /* ---- shared school list in Firebase (tfhs/schoolLetterheads) - same list is used by pension, sb and arrear ---- */
+  var SH_DOC = 'schoolLetterheads', shSig = '';
+  function shReady(){ return typeof db !== 'undefined' && typeof auth !== 'undefined' && auth && auth.currentUser; }
+  function sharedGet(k){
+    if (!shReady()) return Promise.resolve([]);
+    return db.collection('tfhs').doc(SH_DOC).get().then(function(snap){
+      var sc = (snap.exists && snap.data().schools) || {}, x = sc[k];
+      return x ? [['the shared school list (Firebase)', x]] : [];
+    });
+  }
+  function sharedSave(d, k){
+    if (!shReady() || k.length < 11 || !d.nameEn) return;
+    var o = {}; Object.keys(d).forEach(function(i){ if (d[i] != null && String(d[i]).trim() !== '') o[i] = String(d[i]).trim(); });
+    o.udise = k;
+    var sig = JSON.stringify(o); if (sig === shSig) return; shSig = sig;
+    var up = { schools: {}, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }; up.schools[k] = o;
+    db.collection('tfhs').doc(SH_DOC).set(up, { merge: true }).catch(function(e){ shSig = ''; try{ console.warn('School list not saved to Firebase:', e.message); }catch(x){} });
+  }
+
   /* ---- remember details by UDISE (browser storage) so next time they are fetched ---- */
   function lsGet(){ try{ return JSON.parse(localStorage.getItem(LS) || '{}') || {}; }catch(e){ return {}; } }
   function remember(){
@@ -8685,6 +8719,7 @@ window.PADLH_CFG = {
     if (k.length < 5 || !d.nameEn) return;
     var all = lsGet(); all[k] = d;
     try{ localStorage.setItem(LS, JSON.stringify(all)); }catch(e){}
+    sharedSave(d, k);
   }
 
   /* ---- lookup ---- */
@@ -8778,11 +8813,21 @@ window.PADLH_CFG = {
     if (k.length < 5){ if (manual) status('Enter the UDISE code first.', true); return; }
     var hits = lookupLocal(k);
     if (hits.length){ finish(hits); return; }
-    var nf = function(){ status('No saved school found for UDISE ' + k + ' \u2014 fill the letterhead fields once; they are remembered for next time.', true); };
-    if (CFG.remote){
-      status('Searching saved school profiles\u2026');
-      CFG.remote(k).then(function(h){ if (h && h.length) finish(h); else nf(); }).catch(nf);
-    } else nf();
+    var nf = function(){
+      status('UDISE ' + k + ' is not in the saved school list' + (shReady() ? '' : ' (sign in to search Firebase)') +
+        '. The UDISE+ website cannot be read automatically (no public service, captcha) \u2014 click "Open UDISE+", copy the school name / address, fill once; it is then saved to Firebase for pension, sb and arrear.', true);
+    };
+    status('Searching Firebase\u2026');
+    Promise.resolve().then(function(){ return sharedGet(k); })
+      .then(function(h){ return (h && h.length) ? h : (CFG.remote ? CFG.remote(k) : []); })
+      .then(function(h){ if (h && h.length) finish(h); else nf(); })
+      .catch(nf);
+  };
+  window.padlhWeb = function(){
+    var k = dig(val('padUdise'));
+    try{ if (navigator.clipboard && k) navigator.clipboard.writeText(k); }catch(e){}
+    window.open('https://kys.udiseplus.gov.in/', '_blank', 'noopener');
+    status('UDISE+ opened' + (k ? ' \u2014 code ' + k + ' copied; paste it in "Search by UDISE Code", then copy the name / address here.' : '.'));
   };
 
   /* ---- letterhead HTML (identical structure to Pension padHeadHtml) ---- */
@@ -8794,19 +8839,25 @@ window.PADLH_CFG = {
     remember();
     var label = CFG.label ? CFG.label() : 'H.M.';
     var A = function(v){ return isNA(v) ? '' : String(v).trim(); };
+    var W = CFG.widthMm || 176;
     var info = [['INDEX NO', A(d.indexNo)], ['UDISE', A(d.udise)], ['H.S. CODE', A(d.hs)], ['VTC CODE', A(d.vtc)]].filter(function(x){ return x[1]; });
-    var infoHtml = info.length ? '<div class="ph-info">' + info.map(function(x, i){ return (i ? '<span class="sep">|</span>' : '') + '<span>' + x[0] + ' : ' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '';
-    var row = [];
-    if (A(d.landline)) row.push('<span>\u260e Landline : <b>' + esc(A(d.landline)) + '</b></span>');
-    if (A(d.mobile)) row.push('<span>\ud83d\udcde <b>' + esc(A(d.mobile)) + '</b> (' + esc(label) + ')</span>');
-    if (A(d.email)) row.push('<span>\ud83d\udce7 ' + esc(A(d.email)) + '</span>');
-    var rowHtml = row.length ? '<div class="ph-row">' + row.join('<span class="sep"></span>') + '</div>' : '';
+    var infoPt = info.length ? fitPt(info.map(function(x){ return x[0] + ' : ' + x[1]; }), 700, 8.5, 6, W, (info.length * 2 - 2) * 6 + (info.length - 1) + 6.5) : 8.5;
+    var infoHtml = info.length ? '<div class="ph-info" style="font-size:' + infoPt + 'pt">' + info.map(function(x, i){ return (i ? '<span class="sep">|</span>' : '') + '<span>' + x[0] + ' : ' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '';
+    var rowT = [], row = [];
+    if (A(d.landline)){ rowT.push('\u260e Landline : ' + A(d.landline)); row.push('<span>\u260e Landline : <b>' + esc(A(d.landline)) + '</b></span>'); }
+    if (A(d.mobile)){ rowT.push('\ud83d\udcde ' + A(d.mobile) + ' (' + label + ')'); row.push('<span>\ud83d\udcde <b>' + esc(A(d.mobile)) + '</b> (' + esc(label) + ')</span>'); }
+    if (A(d.email)){ rowT.push('\ud83d\udce7 ' + A(d.email)); row.push('<span>\ud83d\udce7 ' + esc(A(d.email)) + '</span>'); }
+    var rowPt = rowT.length ? fitPt(rowT, 600, 8.5, 6, W - 6, (rowT.length * 2 - 2) * 4 + 1) : 8.5;
+    var rowHtml = row.length ? '<div class="ph-row" style="font-size:' + rowPt + 'pt">' + row.join('<span class="sep"></span>') + '</div>' : '';
     var addr = A(d.addr).replace(/\s*;\s*/g, ', ');
-    var addrHtml = addr ? '<div class="ph-addr">' + esc(addr) + '</div>' : '';
+    var addrPt = addr ? fitPt(addr, 700, 10.5, 8, W - 6) : 10.5;
+    var addrHtml = addr ? '<div class="ph-addr" style="font-size:' + addrPt + 'pt">' + esc(addr) + '</div>' : '';
     var contact = (addrHtml || rowHtml) ? '<div class="ph-contact">' + addrHtml + rowHtml + '</div>' : '';
+    var enPt = A(d.nameEn) ? fitPt(A(d.nameEn).toUpperCase(), 800, 19, 11, W - 4, 0, 0.3) : 19;
+    var bnPt = A(d.nameBn) ? fitPt(A(d.nameBn), 800, 16, 9.5, W - 4) : 16;
     var head = '<div class="pad-head">' + infoHtml + '<div class="ph-box"><div class="ph-title">' +
-      (A(d.nameEn) ? '<div class="ph-en">' + esc(A(d.nameEn)) + '</div>' : '') +
-      (A(d.nameBn) ? '<div class="ph-bn">' + esc(A(d.nameBn)) + '</div>' : '') +
+      (A(d.nameEn) ? '<div class="ph-en" style="font-size:' + enPt + 'pt">' + esc(A(d.nameEn)) + '</div>' : '') +
+      (A(d.nameBn) ? '<div class="ph-bn" style="font-size:' + bnPt + 'pt">' + esc(A(d.nameBn)) + '</div>' : '') +
       (A(d.estd) ? '<div class="ph-estd">Estd. ' + esc(A(d.estd)) + '</div>' : '') +
       '</div>' + contact + '</div></div>';
     return '<div class="' + (CFG.wrapClass || 'padlh-wrap') + '" data-padlh="1">' + head + '</div>';
