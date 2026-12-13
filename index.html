@@ -1439,6 +1439,10 @@
             <input type="text" id="casDistrict" value="Bankura">
         </div>
     </div>
+
+    <div class="grid-inputs padlh-box" id="padlhPanel">
+<div class="form-group" style="grid-column:1/-1;"><label style="display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="padOn" checked style="margin-top:3px;"> <span><b>Print school letterhead</b> (same style as the Pension portal) &mdash; replaces the blank pad space. Type the UDISE code and the school details are fetched automatically. Untick to keep the blank space for a pre-printed pad.</span></label></div><div class="form-group"><label>UDISE Code of School</label><input type="text" id="padUdise" value="19132104401" inputmode="numeric" maxlength="11" placeholder="11-digit UDISE"><div style="margin-top:4px;"><button type="button" onclick="padlhFetch(true)" style="padding:3px 10px;cursor:pointer;">&#128269; Fetch school details</button><span id="padStatus" class="padlh-st"></span></div></div><div class="form-group"><label>School Name in Bengali</label><input type="text" id="padNameBn" value="তালডাংরা ফুলমতি উচ্চ বিদ্যালয় (উ.মা.)" placeholder=""></div><div class="form-group"><label>Estd. (year)</label><input type="text" id="padEstd" value="1956" placeholder=""></div><div class="form-group"><label>Index No.</label><input type="text" id="padIndexNo" value="U1-083" placeholder=""></div><div class="form-group"><label>H.S. Code</label><input type="text" id="padHsCode" value="114071" placeholder=""></div><div class="form-group"><label>VTC Code</label><input type="text" id="padVtcCode" value="5006" placeholder=""></div><div class="form-group"><label>Landline No.</label><input type="text" id="padLandline" value="03243-265114" placeholder=""></div>
+    </div>
     <div class="grid-inputs">
         <div class="form-group">
             <label>Date of Joining at THIS School</label>
@@ -5617,7 +5621,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
 
     /* ---------- DOC 6: FORWARDING LETTER TO DI ---------- */
     const doc6 = `
-        <div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>
+        ${padlhSlot()}
         <p>To<br>The ${diOffice} ${district}.<br>Post &amp; District: ${district}.</p>
         <p style="margin-top:16px;" class="cas-subject-line"><strong>Subject:</strong> Approval for ${milestoneWord} fixation benefit in favour of ${staffName}, ${designation} of ${schoolName}.</p>
         <p>Sir,</p>
@@ -5655,7 +5659,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const diMemoDateText = diMemoDateVal ? casFmt(new Date(diMemoDateVal + 'T00:00:00')) : '________________';
     /* ---------- DOC 7: FINAL ACCEPTANCE REQUEST TO DI ---------- */
     const doc7 = `
-        <div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>
+        ${padlhSlot()}
         <p>To<br>The ${diOffice} ${district}.<br>Post &amp; District: ${district}.</p>
         <p style="margin-top:16px;" class="cas-subject-line"><strong>Subject:</strong> Request for acceptance, approval and finalization of ${milestoneWord.toLowerCase()} fixation benefit in favour of ${staffName}, ${designation}, w.e.f. ${casFmt(effectDate)}.</p>
         <p>Sir,</p>
@@ -5792,7 +5796,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
 
     /* ---------- DOC 9: NO-LITIGATION CERTIFICATE (NLC) ---------- */
     const doc9 = `
-        <div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>
+        ${padlhSlot()}
         <p style="text-align:center;font-weight:bold;">Certificate Regarding Non-Litigation Regarding Post and Appointment</p>
         <p style="text-align:justify;margin-top:16px;">This is to certify that there is no court case or any form of litigation pending against the post and appointment of ${staffName}, who was appointed to the post of ${designation} with effect from ${casFmt(dojCurrentSchool)} at ${schoolName}. Accordingly, the application for approval of the ${milestoneWord.toLowerCase()} Fixation benefit in ${hisHer} favour is being submitted.</p>
         <table style="width:100%;margin-top:40px;"><tr>
@@ -5824,7 +5828,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
 
     /* ---------- DOC 11: CERTIFICATE REGARDING STATUS OF SCHOOL ADMINISTRATION ---------- */
     const doc11 = govType === 'MC' ? `
-        <div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>
+        ${padlhSlot()}
         <p style="text-align:center;font-weight:bold;">Certificate Regarding Status of School Administration</p>
         <p style="margin-top:16px;">Certified that:</p>
         <ol style="line-height:1.8;">
@@ -5836,7 +5840,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
             <td style="width:50%;">Date: ________________</td>
             <td style="width:50%;text-align:right;">_ _ _ _ _ _ _ _ _ _ _ _ _<br>${hoiStatus}<br>${schoolName}</td>
         </tr></table>` : `
-        <div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>
+        ${padlhSlot()}
         <p style="text-align:center;font-weight:bold;">Certificate Regarding Status of School Administration</p>
         <p style="margin-top:16px;">Certified that:</p>
         <ol style="line-height:1.8;">
@@ -6903,6 +6907,7 @@ function casPrintWindowShell(innerHtml, title, landscape = false, compact = fals
             .cas-doc-page:has(.cas-file-cover) { padding-bottom: 0; }
             .cas-doc-page.cas-compact { padding-bottom: 0; page-break-inside: avoid; }
             .cas-letterhead-space { height: 85mm; } /* 8.5cm reserved space above the letter content, in addition to the page margin, for A4 portrait letterhead pads */
+            ${window.PADLH_CSS || ''}
             /* DI letters/certificates: larger body copy in Lucida Bright, with a dotted underline on Subject/Ref lines */
             .cas-doc-page:has(.cas-letterhead-space) { font-family: 'Lucida Bright', Georgia, 'Times New Roman', Times, serif; font-size: 14.5pt; line-height: 1.7; }
             p.cas-subject-line, p.cas-ref-line, .cas-subject-line, .cas-ref-line {
@@ -7291,7 +7296,7 @@ else setTimeout(ropaRestoreLastTeacher, 0);
 
         /* 4. Declaration of cause of delay - made by the HOI (not the employee) */
         const d1 = `
-            <div class="cas-letterhead-space"></div>
+            ${padlhSlot()}
             ${toDI}
             <p class="cas-subject-line"><strong>Subject:</strong> Cause of delay for prayer / submission of relevant papers regarding approval of Initial Pay Fixation (IPF) under ${rn} in terms of ${esc(memo)} in respect of ${you}, ${esc(desig)}, ${esc(school)}.</p>
             <p>Sir,</p>
@@ -7312,7 +7317,7 @@ else setTimeout(ropaRestoreLastTeacher, 0);
             `Declaration of the ${hoi} regarding cause of delay (letter regarding submission / prayer in delay).`];
         if (multi) encl.push('Service history of all schools served, with attested service certificate / LPC / approval memos of the previous school(s).');
         const d4 = `
-            <div class="cas-letterhead-space"></div>
+            ${padlhSlot()}
             ${toDI}
             <p class="cas-subject-line"><strong>Subject:</strong> Proposal for ${subjectCore}.</p>
             <p>Sir,</p>
@@ -7432,6 +7437,21 @@ else setTimeout(ropaRestoreLastTeacher, 0);
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
             document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         }
+        function padWord(e) {
+            const t = q => { const n = e.querySelector(q); return n ? n.textContent.trim() : ''; };
+            const x = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+            const info = [].map.call(e.querySelectorAll('.ph-info > span:not(.sep)'), n => n.textContent.trim()).join('   |   ');
+            const row = [].map.call(e.querySelectorAll('.ph-row > span:not(.sep)'), n => n.textContent.trim()).join('      ');
+            const en = t('.ph-en'), bn = t('.ph-bn'), es = t('.ph-estd'), ad = t('.ph-addr');
+            return '<table style="width:100%;border-collapse:collapse;margin-bottom:8pt;font-family:Arial,\'Nirmala UI\',sans-serif;">' +
+                (info ? '<tr><td align="center" style="background:#f0f0f0;border:1px solid #000;padding:2pt;font-size:8.5pt;font-weight:bold;">' + x(info) + '</td></tr>' : '') +
+                '<tr><td align="center" style="border-top:3pt solid #000;border-bottom:2.5pt solid #000;padding:4pt 2pt;">' +
+                (en ? '<div style="font-size:19pt;font-weight:bold;color:#0a4f8f;text-transform:uppercase;">' + x(en) + '</div>' : '') +
+                (bn ? '<div style="font-size:16pt;font-weight:bold;color:#1a1a1a;">' + x(bn) + '</div>' : '') +
+                (es ? '<div style="font-size:10pt;font-weight:bold;">' + x(es) + '</div>' : '') + '</td></tr>' +
+                ((ad || row) ? '<tr><td align="center" style="background:#f7f7f7;border-bottom:1pt solid #000;padding:2pt;font-size:9pt;">' +
+                    (ad ? '<div style="font-weight:bold;font-size:10.5pt;">' + x(ad) + '</div>' : '') + x(row) + '</td></tr>' : '') + '</table>';
+        }
         function saveDoc() {
             const parts = [];
             $$('.pw:not(.off)').forEach(pw => {
@@ -7439,6 +7459,7 @@ else setTimeout(ropaRestoreLastTeacher, 0);
                 c.removeAttribute('contenteditable'); c.removeAttribute('spellcheck');
                 [].forEach.call(c.querySelectorAll('.cas-letterhead-space'), e => {
                     if (document.body.classList.contains('nolh')) e.remove();
+                    else if (e.classList.contains('padlh-wrap')) e.outerHTML = padWord(e);
                     else e.outerHTML = '<table style="width:100%;height:85mm;border-collapse:collapse;"><tr><td style="height:85mm;">&nbsp;</td></tr></table>';
                 });
                 parts.push(`<div style="font-family:${lh ? "'Lucida Bright',Georgia,'Times New Roman',serif" : "'Times New Roman',Times,serif"};font-size:${lh ? '14.5pt' : '12.5pt'};line-height:${lh ? 1.7 : 1.5};">${c.innerHTML}</div>`);
@@ -7536,7 +7557,7 @@ body.nolh .cas-letterhead-space{display:none}
         const side = docs.map((d, i) => `<label class="si"><input type="checkbox" data-pg="${i}" checked><a href="#d${i}">${i + 1}. ${esc(d.title)}</a></label>`).join('');
         const pages = docs.map((d, i) => `<div class="pw" id="d${i}"><div class="pg-title">${i + 1}. ${esc(d.title)}</div><section class="page${d.body.indexOf('cas-letterhead-space') > -1 ? ' lh' : ''}" contenteditable="true" spellcheck="false">${d.body}</section></div>`).join('');
         const title = `Post-Facto ${meta.regime} - ${meta.staff}`;
-        return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>
+        return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}${window.PADLH_CSS || ''}</style></head><body>
 <div id="tb" class="noprint">
  <div class="row"><span class="brand">&#9998; Proforma Editor</span><span id="meta" style="display:none">${esc(title)}</span>
   <button data-c="undo" title="Undo (Ctrl+Z)">&#8630;</button><button data-c="redo" title="Redo (Ctrl+Y)">&#8631;</button><span class="sep"></span>
@@ -7553,7 +7574,7 @@ body.nolh .cas-letterhead-space{display:none}
   <button id="bTable" title="Insert table">&#9638; Table</button>
   <button data-t="addRow" title="Add row below">+Row</button><button data-t="delRow" title="Delete row">&minus;Row</button><button data-t="addCol" title="Add column">+Col</button><button data-t="delCol" title="Delete column">&minus;Col</button><span class="sep"></span>
   <button id="bBreak" title="Insert page break">&#8628; Page break</button><button id="bClear" title="Clear formatting">&#10006; Clear format</button><button id="bFR" title="Find &amp; replace">&#128269; Find / Replace</button>
-  <label class="cb"><input type="checkbox" id="fLhChk" checked> Letterhead space</label>
+  <label class="cb"><input type="checkbox" id="fLhChk" checked> Letterhead / space</label>
   <select id="zoom" title="Zoom"><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option></select>
   <span class="grow"></span>
   <button id="bPrint" class="pri">&#128424; Print</button><button id="bDoc" class="pri" title="Opens in MS Word">&#128190; Save as Word (.doc)</button><button id="bHtml" title="Editable HTML copy">Save as HTML</button>
@@ -8598,6 +8619,218 @@ window.printAnnex98 = function () {
         host.insertBefore(c.el, page);
         openSec('tab-ropa90');
     });
+})();
+</script>
+
+
+<script>
+window.PADLH_CFG = {
+  nameId: 'schoolName', addrId: 'casSchoolAddress', emailId: 'casEmail', mobileId: 'casContactNo',
+  wrapClass: 'cas-letterhead-space padlh-wrap',
+  getMobile: function(){ var e = document.getElementById('casContactNo'); return e ? String(e.value || '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim() : ''; },
+  mobileValue: function(v){ return v + ' [ HOI ]'; },
+  label: function(){ var e = document.getElementById('casHoiStatus'); return /teacher/i.test(e ? e.value : '') ? 'T.I.C.' : 'H.M.'; },
+  records: function(){ var r = (typeof teacherRecordsCache !== 'undefined' && teacherRecordsCache) || {}; return Object.keys(r).map(function(k){ return r[k] && r[k].fields; }).filter(Boolean); },
+  fromFields: function(f){ return { udise: f.padUdise, nameEn: f.schoolName, nameBn: f.padNameBn, estd: f.padEstd, indexNo: f.padIndexNo, hs: f.padHsCode, vtc: f.padVtcCode,
+      landline: f.padLandline, mobile: String(f.casContactNo || '').replace(/\[[^\]]*\]/g, '').trim(), email: f.casEmail, addr: f.casSchoolAddress }; }
+};
+</script>
+<script>
+/* =========================================================================
+   SCHOOL LETTERHEAD PAD  -  same layout / style as the Pension portal.
+   Enter the UDISE code -> school details are fetched and the letterhead is
+   printed on the school letters / certificates (replaces the blank pad space).
+   ========================================================================= */
+(function(){
+  'use strict';
+  var CFG = window.PADLH_CFG || {};
+  var CSS = ".pad-head{ font-family:'Noto Sans Bengali','Nirmala UI','Segoe UI',Arial,sans-serif; color:#000; margin:0 0 4mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }\n.pad-head .ph-info{ display:flex; justify-content:center; flex-wrap:wrap; gap:1mm 6mm; background:#f0f0f0; border:1px solid #000; border-radius:6px; padding:1mm 3mm; font-size:8.5pt; font-weight:700; margin-bottom:1.5mm; }\n.pad-head .ph-info .sep{ color:#888; font-weight:400; }\n.pad-head .ph-box{ border-top:3px solid #000; border-bottom:2.5px solid #000; text-align:center; }\n.pad-head .ph-title{ padding:2mm 2mm 1.5mm; }\n.pad-head .ph-en{ font-size:19pt; font-weight:800; color:#0a4f8f; text-transform:uppercase; letter-spacing:.3px; line-height:1.15; }\n.pad-head .ph-bn{ font-size:16pt; font-weight:800; line-height:1.25; background:linear-gradient(180deg,#FF9933 0%,#FF9933 32%,#1a1a1a 32%,#1a1a1a 68%,#128807 68%,#128807 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; -webkit-text-stroke:.4px rgba(0,0,0,.35); }\n.pad-head .ph-estd{ display:inline-block; margin-top:1.5mm; font-size:10pt; font-weight:700; border:1.5px solid #000; border-radius:999px; padding:.6mm 5mm; background:#f7f7f7; }\n.pad-head .ph-contact{ background:#f7f7f7; border-top:1.5px solid #000; padding:1mm 3mm; }\n.pad-head .ph-addr{ font-weight:700; font-size:10.5pt; line-height:1.25; }\n.pad-head .ph-memo{ display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm; padding:1.2mm 3mm; font-size:10.5pt; font-weight:600; background:#f8fafc; border:1px solid #dde3ea; border-radius:5px; }\n.pad-head .ph-memo .mb{ display:inline-block; min-width:28mm; height:5.5mm; vertical-align:middle; margin-left:2mm; background:#fff; border:1px solid #d7dce2; border-radius:3px; }\n.pad-head .ph-row{ display:flex; flex-wrap:wrap; justify-content:center; gap:.5mm 4mm; font-size:8.5pt; margin-top:.5mm; }\n.pad-head .ph-row .sep{ width:1px; height:3mm; background:rgba(0,0,0,.4); align-self:center; }\n.padlh-wrap{margin:0 0 4mm;}\n.padlh-wrap .pad-head{margin:0 0 3mm;}\n.cas-letterhead-space.padlh-wrap{height:auto!important;border:0!important;background:none!important;position:static!important;user-select:text!important;-webkit-user-select:text!important;}\n.cas-letterhead-space.padlh-wrap::after{display:none!important;}\nbody.nolh .padlh-wrap{display:none;}\n.padlh-box{background:#ecfeff;border:1px dashed #0891b2;border-radius:8px;padding:8px 10px;margin:8px 0;}\n.padlh-box .padlh-st{font-size:12px;margin-left:8px;color:#0f766e;}\n.padlh-box .padlh-st.warn{color:#b45309;}\n@media print{.padlh-box{display:none!important;}}";
+  var st = document.createElement('style'); st.id = 'padlhCss'; st.textContent = CSS; document.head.appendChild(st);
+  window.PADLH_CSS = CSS;
+
+  var DEFAULTS = [{
+    nameEn:"Taldangra Fulmati High School (H.S.)", nameBn:"\u09a4\u09be\u09b2\u09a1\u09be\u0982\u09b0\u09be \u09ab\u09c1\u09b2\u09ae\u09a4\u09bf \u0989\u099a\u09cd\u099a \u09ac\u09bf\u09a6\u09cd\u09af\u09be\u09b2\u09af\u09bc (\u0989.\u09ae\u09be.)", estd:"1956", indexNo:"U1-083",
+    udise:"19132104401", hsCode:"114071", vtcCode:"5006", landline:"03243-265114", email:"highschooltaldangrafulmati@gmail.com"
+  },{
+    nameEn:"Mission Girls' High School [H.S.]", nameBn:"", estd:"", indexNo:"J1-190",
+    udise:"19132302104", hsCode:"114019", vtcCode:"", landline:"03242-253862", mobile:"9932370329", email:"mghschool01@gmail.com",
+    addr:"P.O. BANKURA, Sub-Div \u2013 BANKURA, Dist \u2013 BANKURA, West Bengal"
+  }];
+  var LS = 'tfhs_pad_schools';
+  var lastKey = '';
+  var prevUdise = '';   // UDISE the current letterhead fields belong to
+
+  function $(id){ return document.getElementById(id); }
+  function val(id){ var e = id && $(id); return e && e.value != null ? String(e.value).trim() : ''; }
+  function dig(s){ return String(s == null ? '' : s).replace(/\D/g, ''); }
+  function isNA(v){ var u = String(v == null ? '' : v).trim().toUpperCase(); return !u || u === 'NA' || u === 'N/A' || u === 'NONE' || u === 'NULL' || u === '@GMAIL.COM'; }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function norm(s){ return String(s || '').toUpperCase().replace(/[^A-Z0-9\u0980-\u09FF]/g, ''); }
+  function status(msg, warn){ var s = $('padStatus'); if (!s) return; s.textContent = msg || ''; s.className = 'padlh-st' + (warn ? ' warn' : ''); }
+
+  /* ---- current values taken from the form ---- */
+  function current(){
+    return {
+      udise: val('padUdise'), nameBn: val('padNameBn'), estd: val('padEstd'), indexNo: val('padIndexNo'),
+      hs: val('padHsCode'), vtc: val('padVtcCode'), landline: val('padLandline'),
+      nameEn: val(CFG.nameId), addr: val(CFG.addrId), email: val(CFG.emailId),
+      mobile: CFG.getMobile ? CFG.getMobile() : val(CFG.mobileId)
+    };
+  }
+
+  /* ---- remember details by UDISE (browser storage) so next time they are fetched ---- */
+  function lsGet(){ try{ return JSON.parse(localStorage.getItem(LS) || '{}') || {}; }catch(e){ return {}; } }
+  function remember(){
+    var d = current(), k = dig(d.udise);
+    if (k.length < 5 || !d.nameEn) return;
+    var all = lsGet(); all[k] = d;
+    try{ localStorage.setItem(LS, JSON.stringify(all)); }catch(e){}
+  }
+
+  /* ---- lookup ---- */
+  function fromDb(x){
+    return { udise:x.udise, nameEn:x.nameEn, nameBn:x.nameBn, estd:x.estd, indexNo:x.indexNo, hs:x.hsCode, vtc:x.vtcCode,
+             landline:x.landlineEn || x.landlineBn || x.landline, mobile:x.mobileEn || x.mobileBn || x.mobile,
+             email:x.email, addr:x.addrEn || x.addrBn || x.addr };
+  }
+  function lookupLocal(k){
+    var hits = [], c = lsGet()[k];
+    if (c) hits.push(['saved school details', c]);
+    try{
+      var sv = JSON.parse(localStorage.getItem('school_database') || 'null');
+      if (Array.isArray(sv)) sv.forEach(function(x){ if (dig(x.udise) === k) hits.push(['school database', fromDb(x)]); });
+    }catch(e){}
+    if (CFG.records){
+      try{ CFG.records().forEach(function(f){ if (f && dig(f.padUdise) === k) hits.push(['a saved record', CFG.fromFields(f)]); }); }catch(e){}
+    }
+    DEFAULTS.forEach(function(x){ if (dig(x.udise) === k) hits.push(['built-in school list', fromDb(x)]); });
+    return hits;
+  }
+  function merge(hits){
+    var out = {}, keys = ['nameEn','nameBn','estd','indexNo','hs','vtc','landline','mobile','email','addr'];
+    keys.forEach(function(key){
+      for (var i = 0; i < hits.length; i++){ var v = hits[i][1][key]; if (!isNA(v)){ out[key] = String(v).trim(); break; } }
+    });
+    return out;
+  }
+
+  var MAP = [
+    ['padNameBn','nameBn','Bengali name'], ['padEstd','estd','Estd.'], ['padIndexNo','indexNo','Index No.'],
+    ['padHsCode','hs','H.S. code'], ['padVtcCode','vtc','VTC code'], ['padLandline','landline','Landline'],
+    ['__name','nameEn','School name'], ['__addr','addr','School address'], ['__email','email','School e-mail'], ['__mobile','mobile','Mobile']
+  ];
+  function elFor(id){
+    if (id === '__name') return $(CFG.nameId);
+    if (id === '__addr') return $(CFG.addrId);
+    if (id === '__email') return $(CFG.emailId);
+    if (id === '__mobile') return $(CFG.mobileId);
+    return $(id);
+  }
+  function curOf(id, key){
+    if (key === 'mobile' && CFG.getMobile) return CFG.getMobile();
+    var e = elFor(id); return e ? String(e.value || '').trim() : '';
+  }
+  function setVal(e, v){
+    e.value = v;
+    try{ e.dispatchEvent(new Event('input', {bubbles:true})); e.dispatchEvent(new Event('change', {bubbles:true})); }catch(x){}
+  }
+  function apply(found, srcName){
+    var k = dig(val('padUdise')), changed = !!prevUdise && prevUdise !== k;
+    var blanks = [], diffs = [], clears = [], missing = [];
+    MAP.forEach(function(m, idx){
+      var e = elFor(m[0]); if (!e) return;
+      var padOnly = idx < 6;
+      var nv = found[m[1]], cv = curOf(m[0], m[1]);
+      if (isNA(nv)){
+        if (padOnly && changed && cv) clears.push(m);          // another school: do not keep the old school's value on the letterhead
+        else if (!padOnly && changed && cv) missing.push(m[2]);
+        return;
+      }
+      if (!cv) blanks.push(m);
+      else if (m[1] === 'mobile' ? dig(cv) !== dig(nv) : norm(cv) !== norm(nv)){
+        if (padOnly && changed) blanks.push(m);                // UDISE changed -> take the new school's value
+        else diffs.push(m);
+      }
+    });
+    var over = false;
+    if (diffs.length){
+      over = confirm('The saved details for this UDISE code differ from what is in the form for:\n\n\u2022 ' +
+        diffs.map(function(m){ return m[2]; }).join('\n\u2022 ') + '\n\nOverwrite these with the saved school details?\n(OK = overwrite, Cancel = keep what you typed)');
+    }
+    var use = blanks.concat(over ? diffs : []);
+    use.forEach(function(m){
+      var e = elFor(m[0]); var v = found[m[1]];
+      if (m[1] === 'mobile' && CFG.mobileValue) v = CFG.mobileValue(v);
+      setVal(e, v);
+    });
+    clears.forEach(function(m){ setVal(elFor(m[0]), ''); });
+    var n = use.length + clears.length;
+    var msg = n ? 'Letterhead details fetched from ' + srcName + ' (' + n + ' field' + (n > 1 ? 's' : '') + ').' : 'Details already match the saved school.';
+    if (missing.length) msg += ' Please check ' + missing.join(', ') + ' (not in the saved record).';
+    status(msg, missing.length > 0);
+    prevUdise = k;
+    remember();
+  }
+  function finish(hits){ apply(merge(hits), hits[0][0]); }
+
+  window.padlhFetch = function(manual){
+    var k = dig(val('padUdise'));
+    if (k.length < 5){ if (manual) status('Enter the UDISE code first.', true); return; }
+    var hits = lookupLocal(k);
+    if (hits.length){ finish(hits); return; }
+    var nf = function(){ status('No saved school found for UDISE ' + k + ' \u2014 fill the letterhead fields once; they are remembered for next time.', true); };
+    if (CFG.remote){
+      status('Searching saved school profiles\u2026');
+      CFG.remote(k).then(function(h){ if (h && h.length) finish(h); else nf(); }).catch(nf);
+    } else nf();
+  };
+
+  /* ---- letterhead HTML (identical structure to Pension padHeadHtml) ---- */
+  window.padlhOn = function(){ var c = $('padOn'); return !c || c.checked; };
+  window.padlhHtml = function(){
+    if (!window.padlhOn()) return '';
+    var d = current();
+    if (isNA(d.nameEn) && isNA(d.nameBn)) return '';
+    remember();
+    var label = CFG.label ? CFG.label() : 'H.M.';
+    var A = function(v){ return isNA(v) ? '' : String(v).trim(); };
+    var info = [['INDEX NO', A(d.indexNo)], ['UDISE', A(d.udise)], ['H.S. CODE', A(d.hs)], ['VTC CODE', A(d.vtc)]].filter(function(x){ return x[1]; });
+    var infoHtml = info.length ? '<div class="ph-info">' + info.map(function(x, i){ return (i ? '<span class="sep">|</span>' : '') + '<span>' + x[0] + ' : ' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '';
+    var row = [];
+    if (A(d.landline)) row.push('<span>\u260e Landline : <b>' + esc(A(d.landline)) + '</b></span>');
+    if (A(d.mobile)) row.push('<span>\ud83d\udcde <b>' + esc(A(d.mobile)) + '</b> (' + esc(label) + ')</span>');
+    if (A(d.email)) row.push('<span>\ud83d\udce7 ' + esc(A(d.email)) + '</span>');
+    var rowHtml = row.length ? '<div class="ph-row">' + row.join('<span class="sep"></span>') + '</div>' : '';
+    var addr = A(d.addr).replace(/\s*;\s*/g, ', ');
+    var addrHtml = addr ? '<div class="ph-addr">' + esc(addr) + '</div>' : '';
+    var contact = (addrHtml || rowHtml) ? '<div class="ph-contact">' + addrHtml + rowHtml + '</div>' : '';
+    var head = '<div class="pad-head">' + infoHtml + '<div class="ph-box"><div class="ph-title">' +
+      (A(d.nameEn) ? '<div class="ph-en">' + esc(A(d.nameEn)) + '</div>' : '') +
+      (A(d.nameBn) ? '<div class="ph-bn">' + esc(A(d.nameBn)) + '</div>' : '') +
+      (A(d.estd) ? '<div class="ph-estd">Estd. ' + esc(A(d.estd)) + '</div>' : '') +
+      '</div>' + contact + '</div></div>';
+    return '<div class="' + (CFG.wrapClass || 'padlh-wrap') + '" data-padlh="1">' + head + '</div>';
+  };
+  /* used by sb.html: pad when ON, otherwise the old blank 8.5 cm space */
+  window.padlhSlot = function(){
+    return window.padlhHtml() || '<div class="cas-letterhead-space" title="Blank space reserved for pre-printed school letterhead pad (min 8.5cm from top of page)"></div>';
+  };
+
+  /* ---- wiring ---- */
+  function wire(){
+    var u = $('padUdise');
+    if (u && !u.__padlh){
+      u.__padlh = true; prevUdise = dig(u.value);
+      u.addEventListener('focus', function(){ prevUdise = dig(u.value); });
+      u.addEventListener('input', function(){ var k = dig(u.value); if (k.length >= 11 && k !== lastKey){ lastKey = k; window.padlhFetch(false); } });
+      u.addEventListener('change', function(){ var k = dig(u.value); if (k.length >= 5 && k !== lastKey){ lastKey = k; window.padlhFetch(false); } });
+    }
+    ['padUdise','padNameBn','padEstd','padIndexNo','padHsCode','padVtcCode','padLandline', CFG.nameId, CFG.addrId, CFG.emailId, CFG.mobileId].forEach(function(id){
+      var e = id && $(id); if (e && !e.__padlhR){ e.__padlhR = true; e.addEventListener('change', remember); }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+  setTimeout(wire, 1500);   // fields that are moved into windows later keep their listeners; this only catches late ones
 })();
 </script>
 
