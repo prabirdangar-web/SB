@@ -2594,11 +2594,10 @@
         const BL = '____________';
         const resNo = gv('casResolutionNo');
         let t = `${what} w.e.f. ${formatDate(eff)}${instead} for completion of ${m[0]} years' continuous and satisfactory service on ${formatDate(completion)} as per ${ropaName} rules`;
-        if (detail) t += ` &mdash; ${detail}`;
         t += `; granted by MCR / Administrator Order No. ${resNo ? resNo : BL + ' dated ' + BL}`;
         if (m[0] === '18') {
             // 18-Year benefit is finally approved by the D.I. (S.E.) Office Memorandum
-            let diOff = gv('casDiOffice').replace(/[,\s]+$/, '') || 'District Inspector of Schools (S.E.)';
+            let diOff = gv('casDiOffice').replace(/[,\s]+$/, '').replace(/^the\s+/i, '') || 'District Inspector of Schools (S.E.)';
             const dist = gv('casDistrict');
             if (dist && diOff.toLowerCase().indexOf(dist.toLowerCase()) < 0) diOff += ', ' + dist;
             const mNo = gv('casDiApprovalMemoNo').replace(/\/S$/i, '');
