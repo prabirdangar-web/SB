@@ -2580,7 +2580,7 @@
     // Remarks wording for 10 / 18 / 20-Year CAS rows (ROPA-2009 / ROPA-2019).
     // Completion date = day before the anniversary of joining; the benefit is normally
     // effective on the anniversary, or 01-07 when the completion date is 02.01 - 30.06.
-    function milestoneRemarkText(ev, scaleChanged, ropaName) {
+    function milestoneRemarkText(ev, scaleChanged, ropaName, detail) {
         if (!ev || !ev.isMilestone) return '';
         const m = String(ev.label || '').match(/\d+/);
         if (!m) return '';
@@ -2590,7 +2590,22 @@
         const what = scaleChanged ? 'Placed in next higher scale / Level (Grade Pay change)' : 'One additional increment';
         const instead = (eff.getMonth() === 6 && eff.getDate() === 1 && eff.getTime() !== anniv.getTime())
             ? ' instead of ' + formatDate(anniv) : '';
-        let t = `${what} w.e.f. ${formatDate(eff)}${instead} for completion of ${m[0]} years' continuous and satisfactory service on ${formatDate(completion)} as per ${ropaName} rules and granted by MCR / Administrator Order No. ____________ dated ____________`;
+        const gv = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+        const BL = '____________';
+        const resNo = gv('casResolutionNo');
+        let t = `${what} w.e.f. ${formatDate(eff)}${instead} for completion of ${m[0]} years' continuous and satisfactory service on ${formatDate(completion)} as per ${ropaName} rules`;
+        if (detail) t += ` &mdash; ${detail}`;
+        t += `; granted by MCR / Administrator Order No. ${resNo ? resNo : BL + ' dated ' + BL}`;
+        if (m[0] === '18') {
+            // 18-Year benefit is finally approved by the D.I. (S.E.) Office Memorandum
+            let diOff = gv('casDiOffice').replace(/[,\s]+$/, '') || 'District Inspector of Schools (S.E.)';
+            const dist = gv('casDistrict');
+            if (dist && diOff.toLowerCase().indexOf(dist.toLowerCase()) < 0) diOff += ', ' + dist;
+            const mNo = gv('casDiApprovalMemoNo').replace(/\/S$/i, '');
+            const mDtRaw = gv('casDiApprovalMemoDate');
+            const mDt = mDtRaw ? formatDate(new Date(mDtRaw + 'T00:00:00')) : BL;
+            t += ` and approved by the ${diOff} vide Office Memorandum No. ${mNo ? mNo : '________'}/S dated ${mDt}`;
+        }
         if (ev.isLwpDeferred) t += `; financial benefit deferred due to LWP`;
         return t + '.';
     }
@@ -3278,10 +3293,14 @@
             } else if (ev.isMilestone) {
                 incAmt = calculate09Increment(runningBandPay, runningGp);
                 runningBandPay += incAmt;
+                const _gpBefore09 = runningGp;
                 if (ev.label === "18 YEARS" && eligibleFor18YScaleChange && promoMap09[runningGp - runningAgp]) {
                     runningGp = promoMap09[runningGp - runningAgp] + runningAgp;
                 }
                 runningBasicPay = runningBandPay + runningGp;
+                ev._rmk = `existing pay Rs. ${(existingBandPay + existingGp).toLocaleString('en-IN')} (Pay Band Rs. ${existingBandPay.toLocaleString('en-IN')} + GP Rs. ${existingGp.toLocaleString('en-IN')}) + one additional increment Rs. ${incAmt.toLocaleString('en-IN')}`
+                    + (_gpBefore09 !== runningGp ? `, GP changed from Rs. ${_gpBefore09.toLocaleString('en-IN')} to Rs. ${runningGp.toLocaleString('en-IN')}` : '')
+                    + `; pay fixed at Rs. ${runningBasicPay.toLocaleString('en-IN')} (Pay Band Rs. ${runningBandPay.toLocaleString('en-IN')} + GP Rs. ${runningGp.toLocaleString('en-IN')})`;
 
                 slipBlockHTML = `
                     <div class="slip-box">
@@ -3361,7 +3380,7 @@
                 gpDisplay: agpLabel ? ((runningGp - runningAgp).toLocaleString('en-IN') + '+AGP-' + agpLabel) : runningGp.toLocaleString('en-IN'),
                 basicDisplay: runningBasicPay.toLocaleString('en-IN'),
                 slipHTML: slipBlockHTML,
-                casRemark: _club09.map(r => r.casRemark).concat(ev.hmOptDate ? hmOptionRemarkText(ev.kind, ev.date, ev.hmOptDate, 'ROPA-2009') : (ev.isMilestone ? milestoneRemarkText(ev, existingGp !== runningGp, 'ROPA-2009') : '')).filter(Boolean).join('<br>'),
+                casRemark: _club09.map(r => r.casRemark).concat(ev.hmOptDate ? hmOptionRemarkText(ev.kind, ev.date, ev.hmOptDate, 'ROPA-2009') : (ev.isMilestone ? milestoneRemarkText(ev, existingGp !== runningGp, 'ROPA-2009', ev._rmk) : '')).filter(Boolean).join('<br>'),
                 snapBandPay: runningBandPay,
                 snapGp: runningGp,
                 snapAgp: runningAgp
@@ -3491,17 +3510,17 @@
                 colTrackingInfo = findCell19(runningLevel, runningBasicPay).cell;
                 slipBlockHTML = `
                     <div class="slip-box">
-                        <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix Cell on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (L-${oldLevel}, GP ${oldGp.toLocaleString('en-IN')})</span></div>
+                        <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix as on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (Level-${oldLevel}, Cell No. ${cellData.cell}, GP ${oldGp.toLocaleString('en-IN')})</span></div>
                         <div class="slip-row"><span>2. Reverted to AT &mdash; ${protApplied19 ? 'pay drawn is PROTECTED; fitted at equal/next-higher cell of AT Level' : 'pay re-fixed as AT would have drawn had no promotion been given'}</span><span>L-${runningLevel}</span></div>
-                        <div class="slip-row"><span class="slip-bold">3. Pay Fixed on Reversion w.e.f ${formatDate(ev.date)}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (${colTrackingInfo})</span></div>
+                        <div class="slip-row"><span class="slip-bold">3. Pay Fixed on Reversion w.e.f ${formatDate(ev.date)}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (Level-${runningLevel}, Cell No. ${colTrackingInfo})</span></div>
                     </div>`;
             } else if (ev.isPromotion && ev.designationOnly) {
                 colTrackingInfo = cellData.cell;
                 slipBlockHTML = `
                     <div class="slip-box">
-                        <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix Cell on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (L-${runningLevel}, GP ${runningGp.toLocaleString('en-IN')})</span></div>
+                        <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix as on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (Level-${runningLevel}, Cell No. ${cellData.cell}, GP ${runningGp.toLocaleString('en-IN')})</span></div>
                         <div class="slip-row"><span>2. Designation changed (${ev.label.replace(/ \(DESIGNATION ONLY.*$/, '')}) &mdash; same Level already in force; no increment, no re-fixation</span><span>&mdash;</span></div>
-                        <div class="slip-row"><span class="slip-bold">3. Pay continues w.e.f ${formatDate(ev.date)} (date of next increment unchanged)</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (${cellData.cell})</span></div>
+                        <div class="slip-row"><span class="slip-bold">3. Pay continues w.e.f ${formatDate(ev.date)} (date of next increment unchanged)</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (Level-${runningLevel}, Cell No. ${cellData.cell})</span></div>
                     </div>`;
             } else if (ev.isPromotion) {
                 let oldLevel = runningLevel;
@@ -3551,11 +3570,11 @@
                     colTrackingInfo = fitted.cell;
                     slipBlockHTML = `
                         <div class="slip-box">
-                            <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix Cell on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (L-${oldLevel}, GP ${oldGp.toLocaleString('en-IN')})</span></div>
-                            <div class="slip-row"><span>2.a) One Increment within Existing Level ${oldLevel}</span><span>Rs. ${oneStepAdded.toLocaleString('en-IN')} &rarr; Rs. ${oneStepValue.toLocaleString('en-IN')}</span></div>
-                            <div class="slip-row"><span>2.b) One More Increment for HM/AHM in Existing Level ${oldLevel}</span><span>Rs. ${secondStepAdded.toLocaleString('en-IN')} &rarr; Rs. ${twoStepValue.toLocaleString('en-IN')}</span></div>
-                            <div class="slip-row"><span>2.c) Fit into Target Level ${targetLevel} at equal/next-higher cell</span><span>Rs. ${runningBasicPay.toLocaleString('en-IN')} (${fitted.cell})</span></div>
-                            <div class="slip-row"><span class="slip-bold">2.d) Pay Fixed on ${ev.evType === 'promo' ? 'Promotion' : 'Higher Scale'} w.e.f ${formatDate(fixDate)}${optionApplied ? ' (as per option)' : ''}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (${fitted.cell})</span></div>
+                            <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix as on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (Level-${oldLevel}, Cell No. ${cellData.cell}, GP ${oldGp.toLocaleString('en-IN')})</span></div>
+                            <div class="slip-row"><span>2.a) One Increment within Existing Level-${oldLevel} (Cell No. ${cellData.cell} &rarr; Cell No. ${findCell19(oldLevel, oneStepValue).cell})</span><span>Rs. ${oneStepAdded.toLocaleString('en-IN')} &rarr; Rs. ${oneStepValue.toLocaleString('en-IN')}</span></div>
+                            <div class="slip-row"><span>2.b) One More Increment for HM/AHM in Existing Level-${oldLevel} (Cell No. ${findCell19(oldLevel, oneStepValue).cell} &rarr; Cell No. ${findCell19(oldLevel, twoStepValue).cell})</span><span>Rs. ${secondStepAdded.toLocaleString('en-IN')} &rarr; Rs. ${twoStepValue.toLocaleString('en-IN')}</span></div>
+                            <div class="slip-row"><span>2.c) Fit into Target Level-${targetLevel} at equal/next-higher cell</span><span>Rs. ${runningBasicPay.toLocaleString('en-IN')} (Level-${targetLevel}, Cell No. ${fitted.cell})</span></div>
+                            <div class="slip-row"><span class="slip-bold">2.d) Pay Fixed on ${ev.evType === 'promo' ? 'Promotion' : 'Higher Scale'} w.e.f ${formatDate(fixDate)}${optionApplied ? ' (as per option)' : ''}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (Level-${targetLevel}, Cell No. ${fitted.cell})</span></div>
                         </div>`;
                     promoDetail = {
                         evType: ev.evType, kind: ev.kind, date: fixDate, actualPromotionDate: new Date(ev.date), asOnDate,
@@ -3573,9 +3592,9 @@
                     colTrackingInfo = fitted.cell;
                     slipBlockHTML = `
                         <div class="slip-box">
-                            <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix Cell on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (L-${oldLevel}, GP ${oldGp.toLocaleString('en-IN')})</span></div>
-                            <div class="slip-row"><span>2. Fitted directly into Target Level ${targetLevel} (equal/next-higher cell - No increment)</span><span>&mdash;</span></div>
-                            <div class="slip-row"><span class="slip-bold">3. Pay Fixed w.e.f ${formatDate(ev.date)}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (${fitted.cell})</span></div>
+                            <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix as on ${formatDate(ev.hmOptDate || ev.date)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (Level-${oldLevel}, Cell No. ${cellData.cell}, GP ${oldGp.toLocaleString('en-IN')})</span></div>
+                            <div class="slip-row"><span>2. Fitted directly into Target Level-${targetLevel} (equal/next-higher cell - No increment)</span><span>&mdash;</span></div>
+                            <div class="slip-row"><span class="slip-bold">3. Pay Fixed w.e.f ${formatDate(ev.date)}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (Level-${targetLevel}, Cell No. ${fitted.cell})</span></div>
                         </div>`;
                     promoDetail = {
                         evType: ev.evType, kind: ev.kind, date: new Date(ev.date), asOnDate,
@@ -3604,23 +3623,31 @@
                 }
             } else if (ev.isMilestone) {
                 let postMilestone = matrixData19[runningLevel][cellData.index + 1] || runningBasicPay;
+                const postStepCell = findCell19(existingLevel, postMilestone).cell;
+                let scaleChanged19 = false;
                 if (ev.label === "18 YEARS" && eligibleFor18YScaleChange) {
                     let nextGpKey = promoMap19[runningGp] || runningGp;
                     runningLevel = levelMap19[nextGpKey] || runningLevel;
                     runningGp = nextGpKey;
                     runningBasicPay = findCell19(runningLevel, postMilestone).value;
+                    scaleChanged19 = (runningLevel !== existingLevel);
                 } else {
                     runningBasicPay = postMilestone;
                 }
 
                 let finalCellInfo = findCell19(runningLevel, runningBasicPay);
                 colTrackingInfo = finalCellInfo.cell;
+                const inr = n => 'Rs. ' + Number(n).toLocaleString('en-IN');
+                ev._rmk = `existing pay ${inr(existingBasic)} (Level-${existingLevel}, Cell No. ${cellData.cell}) + one additional step ${inr(postMilestone - existingBasic)} = ${inr(postMilestone)} (Level-${existingLevel}, Cell No. ${postStepCell})`
+                    + (scaleChanged19 ? `, fitted at equal / next-higher cell of Level-${runningLevel}; pay fixed at ${inr(runningBasicPay)} (Level-${runningLevel}, Cell No. ${finalCellInfo.cell})`
+                                      : `; pay fixed at ${inr(runningBasicPay)} (Level-${runningLevel}, Cell No. ${finalCellInfo.cell})`);
 
                 slipBlockHTML = `
                     <div class="slip-box">
-                        <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix Cell Row on ${formatDate(ev.exactMilestoneDate)}</span><span>Rs. ${existingBasic.toLocaleString('en-IN')} (L-${existingLevel})</span></div>
-                        <div class="slip-row"><span>2. Additional Step cell upgrade added for ${ev.label} Service</span><span>Rs. ${(postMilestone - existingBasic).toLocaleString('en-IN')}</span></div>
-                        <div class="slip-row"><span class="slip-bold">3. Final Matrix Fitment Entry w.e.f ${formatDate(ev.date)}</span><span class="slip-bold">Rs. ${runningBasicPay.toLocaleString('en-IN')} (${finalCellInfo.cell})</span></div>
+                        <div class="slip-row"><span class="slip-bold">1. Existing Pay Matrix as on ${formatDate(ev.exactMilestoneDate)}</span><span>${inr(existingBasic)} (Level-${existingLevel}, Cell No. ${cellData.cell})</span></div>
+                        <div class="slip-row"><span>2. One additional step for ${ev.label} Service (Level-${existingLevel}: Cell No. ${cellData.cell} &rarr; Cell No. ${postStepCell})</span><span>+ ${inr(postMilestone - existingBasic)} &rarr; ${inr(postMilestone)}</span></div>
+                        ${scaleChanged19 ? `<div class="slip-row"><span>3. Placed in next higher Level-${runningLevel} at equal / next-higher cell</span><span>${inr(runningBasicPay)} (Level-${runningLevel}, Cell No. ${finalCellInfo.cell})</span></div>` : ''}
+                        <div class="slip-row"><span class="slip-bold">${scaleChanged19 ? '4' : '3'}. Final Matrix Fitment Entry w.e.f ${formatDate(ev.date)}</span><span class="slip-bold">${inr(runningBasicPay)} (Level-${runningLevel}, Cell No. ${finalCellInfo.cell})</span></div>
                         ${lwpNote}
                     </div>`;
             }
@@ -3641,7 +3668,7 @@
                 gpDisplay: runningGp.toLocaleString('en-IN'),
                 basicDisplay: runningBasicPay.toLocaleString('en-IN'),
                 slipHTML: slipBlockHTML,
-                casRemark: _club19.map(r => r.casRemark).concat(_hmOptRow19 ? hmOptionRemarkText(ev.kind, ev.date, _hmOptRow19, 'ROPA-2019') : (ev.isMilestone ? milestoneRemarkText(ev, existingLevel !== runningLevel, 'ROPA-2019') : '')).filter(Boolean).join('<br>'),
+                casRemark: _club19.map(r => r.casRemark).concat(_hmOptRow19 ? hmOptionRemarkText(ev.kind, ev.date, _hmOptRow19, 'ROPA-2019') : (ev.isMilestone ? milestoneRemarkText(ev, existingLevel !== runningLevel, 'ROPA-2019', ev._rmk) : '')).filter(Boolean).join('<br>'),
                 promoDetail: promoDetail,
                 evKind: ev.kind || null,
                 fx19: ev.isRevert ? { isRevert: true, noProtect: !!ev.noProtect, kind: ev.kind, oldBasic: existingBasic, oldLevel: existingLevel, newBasic: runningBasicPay, newLevel: runningLevel, newGp: runningGp, cell: colTrackingInfo } : null,
