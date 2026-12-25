@@ -1556,6 +1556,7 @@ window.casMemoDateLine = function(){
                 <button type="button" class="btn-print admin-only" onclick="saveTeacherRecord()">💾 Save Teacher</button>
                 <button type="button" class="btn-add" onclick="loadTeacherRecord()">↻ Load Teacher</button>
                 <button type="button" class="btn-add admin-only" style="background:#b91c1c;" onclick="deleteTeacherRecord()">🗑 Delete Teacher</button>
+                <button type="button" class="btn-add admin-only" style="background:#7f1d1d;" onclick="removeSelectedTeachers()">🗑 Remove Selected Staff</button>
                 <button type="button" class="btn-add" style="background:#475569;" onclick="newTeacherRecord()">＋ New Teacher</button>
             </div>
         </div>
@@ -6631,8 +6632,68 @@ function deleteTeacherRecord() {
     if (status) { status.style.color = '#065f46'; status.textContent = `✓ Deleted teacher: ${displayName}`; }
 }
 
-function newTeacherRecord() {
-    if (!confirm('Clear the current form to enter a new teacher? Saved teacher records will remain safe.')) return;
+async function removeSelectedTeachers() {
+    const status = document.getElementById('dataSaveStatus');
+    const say = (t, col) => { if (status) { status.style.color = col; status.textContent = t; } };
+    if (!isAdmin) { alert('Please log in as admin to remove staff.'); return; }
+    if (!ropaReady) { alert('Wait for "Synced", then try again.'); return; }
+    const all = getTeacherRecords();
+    const keys = Object.keys(all);
+    if (!keys.length) { alert('No saved staff records found.'); return; }
+    const picked = await pickStaffToImport(keys.map(k => ({ key: k, label: all[k].staffName || k })), 'Choose staff to REMOVE', 'Remove selected');
+    if (!picked) return;
+    const names = picked.map(k => all[k].staffName || k);
+    if (!confirm('Remove ' + picked.length + ' staff?\n\n' + names.join(', ') + '\n\nA backup file will be downloaded first.')) return;
+    const removed = picked.reduce((o, k) => (o[k] = all[k], o), {});
+    downloadRemovedBackup({type: 'TFHS_ROPA_ALL_TEACHERS', records: removed, teachers: removed}, 'removed_sb_staff');
+    const current = teacherRecordKey(document.getElementById('staffName').value);
+    picked.forEach(k => delete all[k]);
+    if (picked.includes(current)) newTeacherRecord(true);   // otherwise auto-save would add it again
+    const ok = await setTeacherRecords(all);
+    refreshTeacherRecordList();
+    if (ok) say(`✓ Removed ${picked.length} staff.`, '#065f46');
+}
+
+/* Tick-list to choose which staff to import. Resolves with the chosen keys, or null on Cancel. */
+function pickStaffToImport(items, title, okText) {
+    return new Promise(resolve => {
+        const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const box = document.createElement('div');
+        box.id = 'staffPicker';
+        box.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:12px;';
+        box.innerHTML = '<div style="background:#fff;color:#0f172a;border-radius:10px;width:100%;max-width:480px;max-height:90%;display:flex;flex-direction:column;padding:14px;gap:8px;">'
+            + '<b>' + esc(title) + '</b><input type="search" data-q placeholder="Search name..." style="padding:7px;border:1px solid #cbd5e1;border-radius:6px;">'
+            + '<div><button type="button" data-all>Select all shown</button> <button type="button" data-none>Clear</button> <span data-count></span></div>'
+            + '<div style="overflow:auto;border:1px solid #e2e8f0;border-radius:6px;flex:1;">'
+            + items.slice().sort((a, b) => a.label.localeCompare(b.label)).map(i =>
+                '<label style="display:flex;gap:8px;padding:6px 8px;border-bottom:1px solid #f1f5f9;"><input type="checkbox" value="' + esc(i.key) + '"><span>' + esc(i.label) + '</span></label>').join('')
+            + '</div><div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" data-cancel>Cancel</button><button type="button" data-ok disabled>' + esc(okText || 'Import selected') + '</button></div></div>';
+        document.body.appendChild(box);
+        const q = s => box.querySelector(s), ticks = () => Array.from(box.querySelectorAll('input[type=checkbox]'));
+        const count = () => { const n = ticks().filter(c => c.checked).length; q('[data-count]').textContent = n + ' selected'; q('[data-ok]').disabled = !n; };
+        const done = v => { box.remove(); resolve(v); };
+        box.addEventListener('change', count);
+        q('[data-q]').addEventListener('input', e => {
+            const t = e.target.value.toLowerCase();
+            ticks().forEach(c => c.parentElement.style.display = c.parentElement.textContent.toLowerCase().includes(t) ? 'flex' : 'none');
+        });
+        q('[data-all]').onclick = () => { ticks().forEach(c => { if (c.parentElement.style.display !== 'none') c.checked = true; }); count(); };
+        q('[data-none]').onclick = () => { ticks().forEach(c => c.checked = false); count(); };
+        q('[data-cancel]').onclick = () => done(null);
+        q('[data-ok]').onclick = () => done(ticks().filter(c => c.checked).map(c => c.value));
+        count();
+    });
+}
+
+function downloadRemovedBackup(payload, name) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = name + '_' + new Date().toISOString().slice(0,10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+function newTeacherRecord(skipConfirm) {
+    if (skipConfirm !== true && !confirm('Clear the current form to enter a new teacher? Saved teacher records will remain safe.')) return;
     document.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
         if (['authEmail','authPass','dashboardJsonImport','savedTeacherSelect'].includes(el.id)) return;
         if (el.type === 'checkbox') el.checked = false;
