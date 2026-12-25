@@ -6365,7 +6365,7 @@ function setTeacherRecords(records) {
     try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(records)); }catch(e){}
     const status = document.getElementById('dataSaveStatus');
     const fail = (why)=>{
-        setSyncStatus('⚠ Save failed - tap to retry', '#b91c1c');
+        setSyncStatus('⚠ Save failed: ' + why + ' (tap to retry)', '#b91c1c');
         const el = document.getElementById('syncStatus'); if(el) el.title = why;
         if(status){ status.style.color = '#b91c1c'; status.textContent = '✗ NOT saved to cloud: ' + why; }
         return false;
@@ -7156,9 +7156,25 @@ function addSingleStaff() {
 }
 
 function armDashboardAutoSave() {
+    // Auto-save waits until typing stops; login and leave-entry boxes do not trigger it.
+    let autoSaveTimer = null;
+    const NO_AUTOSAVE = ['authEmail','authPass','shAdminKey','dashboardJsonImport','savedTeacherSelect','topSavedTeacherSelect',
+                         'mlType','mlMode','mlFrom','mlTo','mlDatesText','mlQty','mlQtyRow','mlNote','mlPay'];
+    function scheduleAutoSave() {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(() => { autoSaveTimer = null; if (dashboardSaveArmed) saveTeacherRecord(false); }, 2500);
+    }
     document.addEventListener('change', function(e) {
         if (!dashboardSaveArmed) return;
-        if (e.target && !['dashboardJsonImport','savedTeacherSelect','topSavedTeacherSelect'].includes(e.target.id)) saveTeacherRecord(false);
+        if (e.target && !NO_AUTOSAVE.includes(e.target.id)) scheduleAutoSave();
+    });
+    // Adding or deleting a leave / period row is also saved
+    document.addEventListener('click', function(e) {
+        const b = e.target && e.target.closest && e.target.closest('button[onclick]');
+        if (b && /addMlEntry|deleteMlEntry|deletePeriodRow/.test(b.getAttribute('onclick'))) scheduleAutoSave();
+    }, true);
+    window.addEventListener('beforeunload', function(e) {
+        if (autoSaveTimer) { e.preventDefault(); e.returnValue = ''; }
     });
 }
 
