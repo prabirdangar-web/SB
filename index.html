@@ -42,6 +42,8 @@
         @media print { .top-tabs { display:none !important; } }
 
         /* --- Leave Account (Register) section --- */
+        #leaveMeasure table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:0.6rem; }
+        #leaveMeasure th, #leaveMeasure td { border:1px solid #000; padding:3px 2px; text-align:center; word-wrap:break-word; }
         .panel{background:#f1f5f9;border:1px solid var(--border-color);border-radius:6px;padding:14px 16px;margin-bottom:16px;}
         .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;}
         .fg{display:flex;flex-direction:column;}
@@ -395,6 +397,7 @@
             .cas-pay-structure .ps-table td:nth-child(7) { width:10%; text-align:center; font-weight:700; }
 
             /* --- Leave Account print styles --- */
+            #printTableHolder .ml-note { display:block; }
             #sbLeaveBlock table { font-size: 0.6rem; table-layout: fixed; }
             #sbLeaveBlock th, #sbLeaveBlock td { border: 1px solid #000 !important; padding: 3px 2px; text-align: center; word-wrap: break-word; }
             #sbLeaveBlock thead th { background-color: #eaeaea !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1328,8 +1331,15 @@ window.casMemoDateLine = function(){
                     <option value="avg">3. ML with Full Average Pay (EL on medical grounds)</option>
                     <option value="half">4. HPL — Half Average Pay on M.C. (e.g. 30 days enjoyed = 30 days deducted from HPL a/c)</option>
                     <option value="commuted">5. Commuted Leave — Full Average Pay on M.C. (e.g. 30 days enjoyed = 60 days deducted from HPL a/c)</option>
+                    <option value="maternity">6. Maternity Leave</option>
+                    <option value="ccl">7. Child Care Leave (CCL)</option>
+                    <option value="paternity">8. Paternity Leave</option>
+                    <option value="study">9. Study Leave (for ____ Examination)</option>
+                    <option value="other">10. Other Leave (write name, or keep blank)</option>
                 </select>
             </div>
+            <div class="fg"><label>Exam name (Study) / Leave name (Other)</label><input type="text" id="mlNote" placeholder="e.g. B.Ed. / leave name"></div>
+            <div class="fg"><label>Pay (Study / Other only)</label><select id="mlPay"><option value="full">Full</option><option value="half">Half</option></select></div>
             <div class="fg"><label>Entry Mode</label>
                 <select id="mlMode" onchange="mlModeChange()">
                     <option value="range">A. Date range (From - To)</option>
@@ -4297,6 +4307,35 @@ function autoGenerateRows(){
 
 function entryDays(e){ return e.qty ? e.qty : daysBetween(e.from,e.to); }
 
+const EXTRA_LEAVE = {maternity:'Maternity Leave', ccl:'CCL', paternity:'Paternity Leave', study:'Study Leave', other:'Other Leave'};
+function escLeave(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function leaveName(e){
+  if(e.type==='study') return 'Study Leave for ' + escLeave(e.note || '________') + ' Exam';
+  if(e.type==='other') return escLeave(e.note || '________');
+  return EXTRA_LEAVE[e.type];
+}
+function leaveExtra(type){
+  if(!EXTRA_LEAVE[type]) return {};
+  const note = (type==='study' || type==='other') ? document.getElementById('mlNote').value.trim() : '';
+  const pay = (type==='study' || type==='other') ? document.getElementById('mlPay').value : 'full';
+  return {note, pay};
+}
+/* column: 'mat' | 'full' | 'half' */
+function extraEntries(p, col){
+  return (p.mlEntries||[]).filter(e => EXTRA_LEAVE[e.type] && (col==='mat' ? e.type==='maternity' : (e.type!=='maternity' && (e.pay||'full')===col)));
+}
+function extraDays(p, col){ return extraEntries(p,col).reduce((s,e)=>s+e.days,0); }
+function extraCell(p, col){
+  const list = extraEntries(p,col);
+  if(!list.length) return '-';
+  return list.map(e=>`<b>${e.days}d</b> ${col==='mat'?'':leaveName(e)}<span class="ml-note" style="text-align:center;">${e.qty?'no dates':(e.from===e.to?fmt(e.from):fmt(e.from)+' to '+fmt(e.to))}</span>`).join('<br>');
+}
+function extraSummary(){
+  const t = {};
+  masterMlEntries.filter(e=>EXTRA_LEAVE[e.type]).forEach(e=>{ const n=leaveName(e); t[n]=(t[n]||0)+entryDays(e); });
+  return Object.keys(t).map(n=>`${n}: ${t[n]} day${t[n]===1?'':'s'}`).join(' &nbsp;|&nbsp; ');
+}
+
 function mlModeChange(){
   const m = document.getElementById('mlMode').value;
   const show=(id,on)=>{ const el=document.getElementById(id); if(el) el.style.display = on?'':'none'; };
@@ -4334,7 +4373,7 @@ function addMlEntriesFromList(type){
   const added=[], bad=[];
   ranges.forEach(([from,to])=>{
     const id=idCounter++;
-    masterMlEntries.push({id,from,to,type});
+    masterMlEntries.push({id,from,to,type,...leaveExtra(type)});
     if(!assignMlEntries().has(id)){ masterMlEntries.pop(); bad.push(fmt(from)+(from===to?'':' to '+fmt(to))); }
     else added.push(id);
   });
@@ -4348,11 +4387,11 @@ function addMlEntriesFromList(type){
 function addMlQtyEntry(type){
   const n = Math.round(parseFloat(document.getElementById('mlQty').value));
   if(!(n>0)){ showStatus('Enter the number of leave days enjoyed.', true); return; }
-  if(type==='lwp_effect' || type==='lwp_noeffect'){ showStatus('Days-only quick entry is for ML / HPL / Commuted leave. Use date entry for LWP.', true); return; }
+  if(type==='lwp_effect' || type==='lwp_noeffect'){ showStatus('Days-only quick entry is not available for LWP. Use date entry for LWP.', true); return; }
   const idx = parseInt(document.getElementById('mlQtyRow').value,10);
   const per = periods[idx];
   if(!per || !per.from){ showStatus('Select a Period of Duty row first.', true); return; }
-  masterMlEntries.push({id:idCounter++, from:per.from, to:per.from, type, qty:n});
+  masterMlEntries.push({id:idCounter++, from:per.from, to:per.from, type, qty:n, ...leaveExtra(type)});
   assignMlEntries();
   document.getElementById('mlQty').value='';
   renderAll();
@@ -4369,7 +4408,7 @@ function addMlEntry(){
   if(!from || !to){ showStatus('Please enter both From and To dates.', true); return; }
   if(new Date(to) < new Date(from)){ showStatus('"To" date must not be before "From" date.', true); return; }
 
-  masterMlEntries.push({id:idCounter++, from, to, type});
+  masterMlEntries.push({id:idCounter++, from, to, type, ...leaveExtra(type)});
   const assigned = assignMlEntries();
 
   if(!assigned.has(masterMlEntries[masterMlEntries.length-1].id)){
@@ -4381,13 +4420,13 @@ function addMlEntry(){
   document.getElementById('mlFrom').value='';
   document.getElementById('mlTo').value='';
   renderAll();
-  const typeLabel = {avg:'ML (Full Avg Pay)', half:'HPL', commuted:'Commuted Leave', lwp_effect:'LWP (with CAS effect)', lwp_noeffect:'LWP (no CAS effect)'}[type] || type;
+  const typeLabel = {avg:'ML (Full Avg Pay)', half:'HPL', commuted:'Commuted Leave', lwp_effect:'LWP (with CAS effect)', lwp_noeffect:'LWP (no CAS effect)', ...EXTRA_LEAVE}[type] || type;
   showStatus(`${typeLabel} entry added: ${fmt(from)} to ${fmt(to)}.`, false);
 }
 
 function annotateAllTablesWithLeave(tables){
   if(!tables || !Array.isArray(tables)) return;
-  const typeLabel = {avg:'ML (Full Avg Pay)', half:'HPL', commuted:'Commuted Leave', lwp_effect:'LWP (affects CAS)', lwp_noeffect:'LWP (no CAS effect)'};
+  const typeLabel = {avg:'ML (Full Avg Pay)', half:'HPL', commuted:'Commuted Leave', lwp_effect:'LWP (affects CAS)', lwp_noeffect:'LWP (no CAS effect)', ...EXTRA_LEAVE};
 
   tables.forEach(t=>{
     (t.rows||[]).forEach((row,idx)=>{ row._lineNum = idx+1; row._leaveNotes = []; row._leaveTot = {}; });
@@ -4429,7 +4468,7 @@ function annotateAllTablesWithLeave(tables){
     (t.rows||[]).forEach(row=>{
       const notes = row._leaveNotes.length ? [...new Set(row._leaveNotes)] : ['NO LEAVE'];
       // period-wise quick-check totals (days of each leave type falling inside this row's period)
-      const _short = {avg:'ML', half:'HPL', commuted:'Commuted', lwp_effect:'LWP (affects CAS)', lwp_noeffect:'LWP (no CAS effect)'};
+      const _short = {avg:'ML', half:'HPL', commuted:'Commuted', lwp_effect:'LWP (affects CAS)', lwp_noeffect:'LWP (no CAS effect)', ...EXTRA_LEAVE};
       const _tk = Object.keys(row._leaveTot||{});
       const totLine = _tk.length
         ? '<br><span style="font-weight:700;font-size:.8em;color:#7c2d12;">TOTAL IN THIS PERIOD: ' + _tk.map(k => (_short[k]||k) + ' = ' + row._leaveTot[k] + 'd').join(' | ') + '</span>'
@@ -4465,7 +4504,7 @@ function assignMlEntries(){
       if(entry.qty){
         if(leaveFrom>=pFrom && leaveFrom<=pTo){
           matchedIds.add(entry.id);
-          p.mlEntries.push({id:entry.id, from:entry.from, to:entry.to, type:entry.type, days:entry.qty, debitDays:entry.qty*debitMultiplier, qty:true});
+          p.mlEntries.push({id:entry.id, from:entry.from, to:entry.to, type:entry.type, days:entry.qty, note:entry.note, pay:entry.pay, debitDays:entry.qty*debitMultiplier, qty:true});
         }
         return;
       }
@@ -4477,7 +4516,7 @@ function assignMlEntries(){
         const segTo = toISO(overlapEnd);
         const segDays = daysBetween(segFrom, segTo);
         const segDebit = segDays * debitMultiplier;
-        p.mlEntries.push({id:entry.id, from:segFrom, to:segTo, type:entry.type, days:segDays, debitDays:segDebit});
+        p.mlEntries.push({id:entry.id, from:segFrom, to:segTo, type:entry.type, note:entry.note, pay:entry.pay, days:segDays, debitDays:segDebit});
         if(entry.type==='lwp_effect' || entry.type==='lwp_noeffect'){
           p.lwp = (p.lwp||0) + segDays;
         }
@@ -4592,11 +4631,11 @@ function buildTableRows(derived, forPrint){
       <td class="taken-cell">${p.takenAvg||0}</td>
       <td class="taken-cell">${p.takenHalf||0}</td>
       <td class="vacdet-cell">-</td>
-      <td>${p.maternityFull||'-'}</td>
+      <td>${extraCell(p,'mat')}</td>
       <td>${p.maternityHalf||'-'}</td>
       <td>${p.lwp||'-'}</td>
-      <td>${p.specialFull||'-'}</td>
-      <td>${p.specialHalf||'-'}</td>
+      <td>${extraCell(p,'full')}</td>
+      <td>${extraCell(p,'half')}</td>
       <td class="balance-num${p.balanceAvg<0?' balance-neg':''}">${balCellHtml(p.balanceAvg)}</td>
       <td class="balance-num${p.balanceHalf<0?' balance-neg':''}">${balCellHtml(p.balanceHalf)}</td>
       <td>-</td>
@@ -4614,8 +4653,61 @@ function buildTotalsRowHtml(){
   const totalHplDebited = totalHplDays + (totalCommutedDays*2);
   return `<tr style="background:#dbeafe;font-weight:700;">
       <td colspan="13" style="text-align:right;padding-right:8px;">TOTAL DAYS ENJOYED (ENTIRE SERVICE) &rarr;</td>
-      <td colspan="8">Total ML (Avg Pay) Enjoyed: ${totalMlOnlyDays} day${totalMlOnlyDays===1?'':'s'} &nbsp;|&nbsp; Total HPL (Half Pay) Enjoyed: ${totalHplDays} day${totalHplDays===1?'':'s'} &nbsp;|&nbsp; Total Commuted Leave Enjoyed (Full Pay): ${totalCommutedDays} day${totalCommutedDays===1?'':'s'} [${totalCommutedDays*2} debited from HPL a/c] &nbsp;|&nbsp; Total Debited from HPL a/c: ${totalHplDebited} day${totalHplDebited===1?'':'s'}</td>
+      <td colspan="8">Total ML (Avg Pay) Enjoyed: ${totalMlOnlyDays} day${totalMlOnlyDays===1?'':'s'} &nbsp;|&nbsp; Total HPL (Half Pay) Enjoyed: ${totalHplDays} day${totalHplDays===1?'':'s'} &nbsp;|&nbsp; Total Commuted Leave Enjoyed (Full Pay): ${totalCommutedDays} day${totalCommutedDays===1?'':'s'} [${totalCommutedDays*2} debited from HPL a/c] &nbsp;|&nbsp; Total Debited from HPL a/c: ${totalHplDebited} day${totalHplDebited===1?'':'s'}${extraSummary() ? '<br>' + extraSummary() : ''}</td>
     </tr>`;
+}
+
+/* Splits the printed Leave A/c into A4-landscape pages with B/F, Page Total and C/F rows */
+function buildLeavePrintPages(derived, totalsHtml){
+  const holder = document.getElementById('printTableHolder');
+  const head = document.getElementById('mainTable').querySelector('thead').outerHTML;
+  const cols = '<colgroup>' + [6,6,3,3,4,4,3.5,4,4,3.5,3.5,3.5,3.5,7,3,4,9,8,4.5,4.5,3.5].map(w=>'<col style="width:'+w+'%">').join('') + '</colgroup>';
+  const wrap = rows => '<table>' + cols + head + '<tbody>' + rows + '</tbody></table>';
+  const box = document.createElement('div');
+  box.id = 'leaveMeasure';
+  box.style.cssText = 'position:absolute;left:-9999px;top:0;width:1040px;visibility:hidden;';
+  box.innerHTML = wrap(buildTableRows(derived,true));
+  document.body.appendChild(box);
+  const rows = Array.from(box.querySelectorAll('tbody tr'));
+  const headH = box.querySelector('thead').offsetHeight || 110;
+  const room = 700 - headH - 90;            // 90px kept for B/F, Page Total and C/F rows
+  const pages = [[]];
+  let used = 70;                            // title + name table on page 1
+  rows.forEach((r,i)=>{
+    const h = r.offsetHeight || 30;
+    if(used + h > room && pages[pages.length-1].length){ pages.push([]); used = 0; }
+    pages[pages.length-1].push(i); used += h;
+  });
+  const html = rows.map(r=>r.outerHTML);
+  box.remove();
+
+  const vals = p => [p.effectiveEarnedAvg, p.effectiveEarnedHalf, p.vacDetEarn, p.takenAvg, p.takenHalf,
+                     extraDays(p,'mat'), p.maternityHalf, p.lwp, extraDays(p,'full'), extraDays(p,'half')].map(v=>Number(v)||0);
+  const add = (a,b) => a.map((v,i)=>v+b[i]);
+  const row = (label, t, last) => {
+    const c = v => '<td>' + v + '</td>';
+    return '<tr style="font-weight:700;background:#dbeafe;"><td colspan="4" style="text-align:right;">' + label + '</td>'
+      + t.slice(0,3).map(c).join('') + '<td></td><td></td><td></td>' + t.slice(3,5).map(c).join('') + '<td>-</td>'
+      + t.slice(5).map(c).join('') + (last ? c(last.balanceAvg) + c(last.balanceHalf) + c('-') : '<td></td><td></td><td></td>') + '</tr>';
+  };
+  let running = Array(10).fill(0);
+  holder.innerHTML = pages.map((idx, n)=>{
+    const total = idx.reduce((t,i)=>add(t, vals(derived[i])), Array(10).fill(0));
+    const bf = n > 0 ? row('B/F from page ' + n, running, derived[idx[0]-1]) : '';
+    running = add(running, total);
+    const isLast = n === pages.length-1;
+    const last = derived[idx[idx.length-1]];
+    let foot = '';
+    if(pages.length > 1){
+      foot += row('Page Total', total, null);
+      foot += row(isLast ? 'GRAND TOTAL' : 'C/F to page ' + (n+2), running, last);
+    } else foot += row('TOTAL', running, last);
+    if(isLast) foot += totalsHtml;
+    return '<div style="' + (isLast ? '' : 'page-break-after:always;break-after:page;') + '">'
+      + '<table>' + cols + head + '<tbody>' + bf + idx.map(i=>html[i]).join('') + foot + '</tbody></table>'
+      + (pages.length>1 ? '<div style="text-align:right;font-size:.65rem;">Page ' + (n+1) + ' of ' + pages.length + '</div>' : '')
+      + '</div>';
+  }).join('');
 }
 
 function renderAll(){
@@ -4631,16 +4723,14 @@ function renderAll(){
   tableBodyEl.innerHTML = buildTableRows(derived,false);
   const totalsHtml = buildTotalsRowHtml();
   document.getElementById('leaveTotalsFoot').innerHTML = totalsHtml;
-  document.getElementById('printTableHolder').innerHTML =
-    '<div class="table-wrap"><table>'+document.getElementById('mainTable').querySelector('thead').outerHTML+
-    '<tbody>'+buildTableRows(derived,true)+'</tbody><tfoot>'+totalsHtml+'</tfoot></table></div>';
+  buildLeavePrintPages(derived, totalsHtml);
 
-  const leaveTypeLabel = {avg:'ML (Full Avg Pay)', half:'HPL', commuted:'Commuted Leave', lwp_effect:'LWP (with CAS effect)', lwp_noeffect:'LWP (no CAS effect)'};
+  const leaveTypeLabel = {avg:'ML (Full Avg Pay)', half:'HPL', commuted:'Commuted Leave', lwp_effect:'LWP (with CAS effect)', lwp_noeffect:'LWP (no CAS effect)', ...EXTRA_LEAVE};
   const entriesListEl = document.getElementById('leaveEntriesList');
   if(entriesListEl){
     entriesListEl.innerHTML = masterMlEntries.length===0 ? '' : masterMlEntries.map(e=>
       `<span style="display:inline-flex;align-items:center;gap:6px;background:#e2e8f0;border-radius:4px;padding:3px 8px;margin:2px;">
-         ${leaveTypeLabel[e.type]||e.type}: ${e.qty ? e.qty+' day(s), days only (row starting '+fmt(e.from)+')' : fmt(e.from)+' to '+fmt(e.to)}
+         ${EXTRA_LEAVE[e.type] ? leaveName(e) : (leaveTypeLabel[e.type]||e.type)}: ${e.qty ? e.qty+' day(s), days only (row starting '+fmt(e.from)+')' : fmt(e.from)+' to '+fmt(e.to)}
          <button class="btn-del" onclick="deleteMlEntry(${e.id})">Delete</button>
        </span>`).join('');
   }
@@ -4665,7 +4755,7 @@ function renderAll(){
     const commutedList = mlNotes(p.mlEntries,'commuted');
     const lwpEffList = mlNotes(p.mlEntries,'lwp_effect');
     const lwpNoEffList = mlNotes(p.mlEntries,'lwp_noeffect');
-    if(avgList==='-' && halfList==='-' && commutedList==='-' && lwpEffList==='-' && lwpNoEffList==='-') return '';
+    if(!(p.mlEntries||[]).length) return '';
     return `<div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #cbd5e1;">
       <b>Row ${i+1}: ${fmt(p.from)} to ${fmt(p.to)}</b><br>
       <span style="color:#334155;">Full Pay (Avg): </span>${avgList}<br>
@@ -4673,6 +4763,7 @@ function renderAll(){
       <span style="color:#334155;">Commuted Leave (Full Pay, 2x debit on HPL a/c): </span>${commutedList}<br>
       <span style="color:#334155;">LWP (with CAS effect): </span>${lwpEffList}<br>
       <span style="color:#334155;">LWP (no CAS effect): </span>${lwpNoEffList}
+      ${(p.mlEntries||[]).filter(e=>EXTRA_LEAVE[e.type]).map(e=>`<br>${leaveName(e)}: ${e.days} day(s)`).join('')}
     </div>`;
   }).join('') || '<span style="color:#64748b;">No leave entries recorded yet.</span>') +
   (()=>{
@@ -5026,7 +5117,7 @@ function casBuildServiceNarrative(sriSmt, staffName, designation, doj, priorScho
 }
 
 function casFmt(d){
-    if (!(d instanceof Date) || isNaN(d)) return '________________';
+    if (!(d instanceof Date) || isNaN(d)) return '________';
     return formatDate(d);
 }
 
@@ -5577,16 +5668,16 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const hisHer = sex === 'M' ? 'his' : 'her';
     const himHer = sex === 'M' ? 'him' : 'her';
 
-    const staffName = document.getElementById('staffName').value || '________________';
-    const designation = document.getElementById('designation').value || '________________';
-    const schoolName = document.getElementById('schoolName').value || '________________';
+    const staffName = document.getElementById('staffName').value || '________';
+    const designation = document.getElementById('designation').value || '________';
+    const schoolName = document.getElementById('schoolName').value || '________';
     const schoolAddr = document.getElementById('casSchoolAddress').value || '';
     const fullSchool = schoolName + (schoolAddr ? '; ' + schoolAddr : '');
     const qualification = document.getElementById('casQualification').value || '';
     const district = document.getElementById('casDistrict').value || '';
     const diOffice = document.getElementById('casDiOffice').value || 'District Inspector of Schools (S.E.),';
-    const resolutionNo = document.getElementById('casResolutionNo').value || '________________';
-    const approvalNo = document.getElementById('casApprovalNo').value || '________________';
+    const resolutionNo = document.getElementById('casResolutionNo').value || '________';
+    const approvalNo = document.getElementById('casApprovalNo').value || '________';
     const prevSchool = document.getElementById('casPrevSchool').value || '';
     const dojCurrentSchoolVal = document.getElementById('casDojCurrentSchool').value;
     const priorSchoolsForDefault = casGetPriorSchools();
@@ -5603,7 +5694,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const authorityShort = govType === 'MC' ? 'President, Managing Committee' : 'Administrator';
     const approvalAuthority = govType === 'Administrator' ? 'Administrator' : 'Secretary / President, Managing Committee /Adhoc-Committee';
     const mcValidUptoVal = document.getElementById('casMcValidUpto').value;
-    const mcValidUpto = mcValidUptoVal ? casFmt(new Date(mcValidUptoVal + 'T00:00:00')) : '________________';
+    const mcValidUpto = mcValidUptoVal ? casFmt(new Date(mcValidUptoVal + 'T00:00:00')) : '________';
     const subDivision = document.getElementById('casSubDivision').value || '';
     const contactNo = document.getElementById('casContactNo').value || '';
     const email = document.getElementById('casEmail').value || '';
@@ -5769,8 +5860,8 @@ window.generateCasDocuments = function generateCasDocuments(type) {
 
     const diMemoNoRaw = (document.getElementById('casDiApprovalMemoNo').value || '').trim().replace(/\/S$/i, '');
     const diMemoDateVal = document.getElementById('casDiApprovalMemoDate').value;
-    const diMemoNoText = diMemoNoRaw || '________________';
-    const diMemoDateText = diMemoDateVal ? casFmt(new Date(diMemoDateVal + 'T00:00:00')) : '________________';
+    const diMemoNoText = diMemoNoRaw || '________';
+    const diMemoDateText = diMemoDateVal ? casFmt(new Date(diMemoDateVal + 'T00:00:00')) : '________';
     /* ---------- DOC 7: FINAL ACCEPTANCE REQUEST TO DI ---------- */
     const doc7 = `
         ${padlhSlot()}
@@ -5847,7 +5938,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
         const poM = t.match(/P\.?\s*O\.?\s*[:\-–.]*\s*([^,;]+?)(?=\s*(?:[,;]|P\.?\s*S\.?\b|BLOCK|SUB|DIST|PIN|$))/i);
         const dM = t.match(/DIST(?:RICT)?\.?\s*[:\-–.]*\s*([A-Za-z .]+?)(?=\s*(?:[,;]|PIN|$))/i);
         let name = t.split(/[,;]?\s*P\.?\s*O\b\.?/i)[0].replace(/[,;\s]+$/, '').trim();
-        return { name: name || '________________', po: poM ? poM[1].trim() : '________________', dist: dM ? dM[1].trim() : (fallbackDist || '________________') };
+        return { name: name || '________', po: poM ? poM[1].trim() : '________', dist: dM ? dM[1].trim() : (fallbackDist || '________') };
     };
     const mLvl = lbl => { const m = String(lbl || '').match(/Level[-\s]*(\d+)/i); return m ? m[1] : String(lbl || '').replace(/^Rs\.\s*/i, ''); };
     const curP = mParts(schoolName + (schoolAddr ? ', ' + schoolAddr : ''), district);
@@ -5859,7 +5950,7 @@ window.generateCasDocuments = function generateCasDocuments(type) {
     const firstJoinDate = (priorSchools[0] && priorSchools[0].doj) || doj;
     const resM = String(resolutionNo).match(/^(.*?)[,;\s]*dated?\s*[:\-.]*\s*(.+)$/i);
     const resNoTxt = resM ? resM[1].trim() : resolutionNo;
-    const resDateTxt = resM ? resM[2].trim().replace(/-/g, '/') : '________________';
+    const resDateTxt = resM ? resM[2].trim().replace(/-/g, '/') : '________';
     const mcWord = govType === 'MC' ? 'M.C. Resolution' : 'Order';
     const yrs = milestoneWord.toLowerCase();
     const memoGo = String(goRef).replace(/,?\s*as per ROPA-\d+\s*$/i, '').replace(/,\s*dated/i, ' dated');
