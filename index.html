@@ -680,9 +680,9 @@ window.casMemoDateLine = function(){
     messagingSenderId: "316041012204",
     appId: "1:316041012204:web:c0b52bc796c5ac173716c9"
   };
-  firebase.initializeApp(firebaseConfig);
-  const db = firebase.firestore();
-  const auth = firebase.auth();
+  const ropaApp = firebase.initializeApp(firebaseConfig, 'ropaPayFixation');
+  const db = ropaApp.firestore();
+  const auth = ropaApp.auth();
   const ropaDocRef = db.collection('tfhs').doc('ropaPayFixation');
 </script>
 
@@ -6101,10 +6101,20 @@ auth.onAuthStateChanged(async (user)=>{
   isAdmin = false;
   const loggedIn = !!user && !user.isAnonymous;
   if(loggedIn){
-    try{
-      const snap = await db.collection('users').doc(user.uid).get();
-      userRole = snap.exists ? (snap.data().role || null) : null;
-    }catch(e){ console.error('Role lookup failed:', e); }
+    const roleKey = 'TFHS_ROPA_ROLE_' + user.uid;
+    for(let attempt = 1; attempt <= 3; attempt++){
+      try{
+        const snap = await db.collection('users').doc(user.uid).get();
+        userRole = snap.exists ? (snap.data().role || null) : null;
+        try{ localStorage.setItem(roleKey, userRole || ''); }catch(e){}
+        break;
+      }catch(e){
+        console.error('Role lookup failed:', e);
+        if(attempt < 3) await new Promise(r=>setTimeout(r, attempt * 1500));
+        else { try{ userRole = localStorage.getItem(roleKey) || null; }catch(x){} }
+      }
+    }
+    if(!auth.currentUser || auth.currentUser.uid !== user.uid) return;
     isAdmin = EDIT_ROLES.includes(userRole);
   }
   document.body.classList.toggle('is-admin', isAdmin);
@@ -6128,6 +6138,7 @@ function adminLogin(){
   const errEl = document.getElementById('authError');
   errEl.textContent = '';
   auth.signInWithEmailAndPassword(email, pass).then(()=>{
+    document.getElementById('authPass').value = '';
     const dd = document.getElementById('authDropdown');
     if(dd) dd.style.display = 'none';
   }).catch((err)=>{
@@ -6159,6 +6170,7 @@ function startRopaSync(){
   if(docSnap.exists && docSnap.data().records && typeof docSnap.data().records === 'object'){
     teacherRecordsCache = docSnap.data().records;
     try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(teacherRecordsCache)); }catch(e){}
+    scrubStoredLogins(teacherRecordsCache);
     snapshotSyncedState(teacherRecordsCache);
     if(!docSnap.metadata.hasPendingWrites) setSyncStatus('☁ Synced', '#065f46');
     try { ropaRestoreFromCloudOnce(); } catch (e) { console.error(e); }
@@ -6180,10 +6192,25 @@ function startRopaSync(){
 }
 let ropaUnsub = null;
 
+function scrubStoredLogins(records){
+  const args = [];
+  Object.keys(records).forEach(k=>{
+    const f = records[k] && records[k].fields;
+    if(!f) return;
+    ['authEmail','authPass'].forEach(id=>{
+      if(!(id in f)) return;
+      delete f[id];
+      args.push(new firebase.firestore.FieldPath('records', k, 'fields', id), firebase.firestore.FieldValue.delete());
+    });
+  });
+  try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(records)); }catch(e){}
+  if(args.length && isAdmin) ropaDocRef.update(...args).catch(e=>console.error('Login cleanup failed:', e));
+}
+
 function dashboardFieldState() {
     const state = {};
     document.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
-        if (el.id === 'dashboardJsonImport' || el.id === 'savedTeacherSelect' || el.id === 'topSavedTeacherSelect' || el.type === 'file') return;
+        if (el.id === 'authEmail' || el.id === 'authPass' || el.id === 'dashboardJsonImport' || el.id === 'savedTeacherSelect' || el.id === 'topSavedTeacherSelect' || el.type === 'file') return;
         state[el.id] = el.type === 'checkbox' ? el.checked : el.value;
     });
     return state;
@@ -6333,7 +6360,7 @@ function applyDashboardState(data) {
     const fields = data.fields || {};
     Object.keys(fields).forEach(id => {
         const el = document.getElementById(id);
-        if (!el || id === 'dashboardJsonImport' || id === 'savedTeacherSelect' || el.type === 'file') return;   // file inputs cannot be set by script
+        if (!el || id === 'authEmail' || id === 'authPass' || id === 'dashboardJsonImport' || id === 'savedTeacherSelect' || el.type === 'file') return;   // file inputs cannot be set by script
         if (el.type === 'checkbox') el.checked = !!fields[id];
         else el.value = fields[id] ?? '';
     });
@@ -6395,15 +6422,20 @@ function saveTeacherRecord(showMessage = true) {
         const records = getTeacherRecords();
         const existed = !!records[key];
         records[key] = data;
-        setTeacherRecords(records);
+        const cloudSave = setTeacherRecords(records);
         localStorage.setItem(DASHBOARD_STORAGE_KEY, JSON.stringify(data));
         dashboardSaveArmed = true;
         refreshTeacherRecordList(key);
         if (showMessage) {
             const status = document.getElementById('dataSaveStatus');
             if (status) {
-                status.style.color = '#065f46';
-                status.textContent = `✓ ${existed ? 'Updated' : 'Saved'} teacher: ${data.staffName}`;
+                status.style.color = '#1e3a8a';
+                status.textContent = `Saving ${data.staffName} to cloud…`;
+                cloudSave.then(ok => {
+                    if (!ok) return;   // the failure reason is already shown
+                    status.style.color = '#065f46';
+                    status.textContent = `✓ ${existed ? 'Updated' : 'Saved'} teacher: ${data.staffName}`;
+                });
             }
         }
         return data;
@@ -6470,7 +6502,7 @@ function deleteTeacherRecord() {
 function newTeacherRecord() {
     if (!confirm('Clear the current form to enter a new teacher? Saved teacher records will remain safe.')) return;
     document.querySelectorAll('input[id], select[id], textarea[id]').forEach(el => {
-        if (['dashboardJsonImport','savedTeacherSelect'].includes(el.id)) return;
+        if (['authEmail','authPass','dashboardJsonImport','savedTeacherSelect'].includes(el.id)) return;
         if (el.type === 'checkbox') el.checked = false;
         else if (el.tagName === 'SELECT') el.selectedIndex = 0;
         else el.value = '';
