@@ -6252,34 +6252,79 @@ function describeSaveError(err){
   if(c === 'unauthenticated') return 'Not logged in.';
   return (err && err.message) ? err.message : 'Unknown error';
 }
-const DOC_SIZE_LIMIT_CHARS = 900000; // Firestore hard limit is 1 MiB per document
+const DOC_SIZE_LIMIT_CHARS = 900000; // per teacher; Firestore hard limit is 1 MiB per document
 
 /* ---- Real-time cloud sync of all teacher records ---- */
-function startRopaSync(){
-  if(ropaUnsub){ try{ropaUnsub();}catch(e){} ropaUnsub=null; }
-  ropaUnsub = ropaDocRef.onSnapshot((docSnap)=>{
-  if(docSnap.exists && docSnap.data().records && typeof docSnap.data().records === 'object'){
-    teacherRecordsCache = docSnap.data().records;
-    try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(teacherRecordsCache)); }catch(e){}
-    scrubStoredLogins(teacherRecordsCache);
-    snapshotSyncedState(teacherRecordsCache);
-    if(!docSnap.metadata.hasPendingWrites) setSyncStatus('☁ Synced', '#065f46');
-    try { ropaRestoreFromCloudOnce(); } catch (e) { console.error(e); }
-  } else {
-    teacherRecordsCache = {};
-    snapshotSyncedState({});
-    setSyncStatus('☁ Synced', '#065f46');
+/* Each teacher is stored in a separate document: tfhs/ropaPF__<NAME>.
+   The old single document (tfhs/ropaPayFixation) is read once and kept as a backup. */
+const TEACHER_PREFIX = 'ropaPF__';
+const ropaMetaRef = db.collection('tfhs').doc('ropaPFmeta');
+let ropaReady = false, ropaSyncRun = 0;
+// Read before anything overwrites it: may hold changes that failed to reach the cloud
+let ropaLocalBeforeSync = {};
+try{ ropaLocalBeforeSync = JSON.parse(localStorage.getItem(TEACHER_RECORDS_STORAGE_KEY) || '{}') || {}; }catch(e){}
+
+function teacherDoc(key){ return db.collection('tfhs').doc(TEACHER_PREFIX + encodeURIComponent(key).replace(/\./g,'%2E')); }
+function stripLogins(rec){ if(rec && rec.fields){ delete rec.fields.authEmail; delete rec.fields.authPass; } return rec; }
+
+async function migrateToSeparateDocs(){
+  const meta = await ropaMetaRef.get({source:'server'});
+  if(meta.exists) return;
+  const old = await ropaDocRef.get({source:'server'});
+  const data = old.exists ? old.data() : {};
+  const records = data.records || {};
+  scrubStoredLogins(records);
+  Object.keys(ropaLocalBeforeSync).forEach(k=>{
+    const mine = String(ropaLocalBeforeSync[k].savedAt || '');
+    const theirs = records[k] ? String(records[k].savedAt || '') : String(data.updatedAt || '');
+    if(mine > theirs) records[k] = ropaLocalBeforeSync[k];
+  });
+  try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(records)); }catch(e){}
+  const keys = Object.keys(records);
+  for(let i = 0; i < keys.length; i++){
+    const k = keys[i];
+    setSyncStatus('☁ Moving teacher ' + (i+1) + ' of ' + keys.length + '…', '#1e3a8a');
+    const have = await teacherDoc(k).get({source:'server'});
+    if(have.exists && String(have.data().record.savedAt || '') >= String(records[k].savedAt || '')) continue;
+    await teacherDoc(k).set({key: k, record: stripLogins(records[k]), updatedAt: new Date().toISOString()});
   }
-  refreshTeacherRecordList();
-}, (err)=>{
-  console.error('Firestore sync error, using local cache:', err);
-  setSyncStatus(err && err.code === 'permission-denied' ? '🔒 Login as admin to view/save' : '⚠ Offline (local only)', '#b45309');
+  await ropaMetaRef.set({migratedAt: new Date().toISOString(), teachers: keys.length});
+}
+
+function useLocalCache(){
   try{
     const raw = localStorage.getItem(TEACHER_RECORDS_STORAGE_KEY);
     teacherRecordsCache = raw ? JSON.parse(raw) : {};
   }catch(e){ teacherRecordsCache = {}; }
   refreshTeacherRecordList();
-});
+}
+
+async function startRopaSync(){
+  const run = ++ropaSyncRun;
+  ropaReady = false;
+  if(ropaUnsub){ try{ropaUnsub();}catch(e){} ropaUnsub=null; }
+  const onError = (err)=>{
+    console.error('Firestore sync error, using local cache:', err);
+    setSyncStatus(err && err.code === 'permission-denied' ? '🔒 Blocked by Firestore rules' : '⚠ Offline (local only)', '#b45309');
+    useLocalCache();
+  };
+  if(!isAdmin){ setSyncStatus('🔒 Login as admin to view/save', '#b45309'); useLocalCache(); return; }
+  try{ await migrateToSeparateDocs(); }catch(err){ if(run === ropaSyncRun) onError(err); return; }
+  if(run !== ropaSyncRun) return;
+  const id = firebase.firestore.FieldPath.documentId();
+  ropaUnsub = db.collection('tfhs').where(id, '>=', TEACHER_PREFIX).where(id, '<', TEACHER_PREFIX + '\uf8ff')
+    .onSnapshot((qs)=>{
+      if(qs.metadata.fromCache && qs.empty) return;
+      const records = {};
+      qs.forEach(d=>{ const x = d.data(); if(x.key && x.record) records[x.key] = x.record; });
+      teacherRecordsCache = records;
+      ropaReady = true;
+      try{ localStorage.setItem(TEACHER_RECORDS_STORAGE_KEY, JSON.stringify(records)); }catch(e){}
+      snapshotSyncedState(records);
+      if(!qs.metadata.hasPendingWrites) setSyncStatus('☁ Synced', '#065f46');
+      try { ropaRestoreFromCloudOnce(); } catch (e) { console.error(e); }
+      refreshTeacherRecordList();
+    }, onError);
 }
 let ropaUnsub = null;
 
@@ -6372,28 +6417,24 @@ function setTeacherRecords(records) {
     };
     if(!isAdmin) return Promise.resolve(fail('Login with the admin account first.'));
 
+    if(!ropaReady){ startRopaSync(); return Promise.resolve(fail('Cloud data is not loaded yet. Wait for "Synced", then try again.')); }
+
     const changed = {}, deleted = [];
-    let total = 0;
+    let tooBig = '';
     Object.keys(records).forEach(k=>{
         const j = JSON.stringify(records[k]);
-        total += j.length;
-        if(lastSyncedJSON[k] !== j) changed[k] = records[k];
+        if(j.length > DOC_SIZE_LIMIT_CHARS) tooBig = k;
+        if(lastSyncedJSON[k] !== j) changed[k] = stripLogins(records[k]);
     });
     Object.keys(lastSyncedJSON).forEach(k=>{ if(!(k in records)) deleted.push(k); });
     const changedKeys = Object.keys(changed);
     if(!changedKeys.length && !deleted.length){ setSyncStatus('☁ Synced', '#065f46'); return Promise.resolve(true); }
-    if(total > DOC_SIZE_LIMIT_CHARS) return Promise.resolve(fail('Shared document is nearly 1 MB (Firestore limit). Export a backup and split the data.'));
+    if(tooBig) return Promise.resolve(fail('The record of ' + tooBig + ' is too large.'));
 
     setSyncStatus('☁ Saving…', '#1e3a8a');
     const now = new Date().toISOString();
-    let chain = Promise.resolve();
-    if(changedKeys.length) chain = chain.then(()=> ropaDocRef.set({records: changed, updatedAt: now}, {merge: true}));
-    if(deleted.length) chain = chain.then(()=>{
-        const args = [];
-        deleted.forEach(k=>{ args.push(new firebase.firestore.FieldPath('records', k), firebase.firestore.FieldValue.delete()); });
-        args.push('updatedAt', now);
-        return ropaDocRef.update(...args);
-    });
+    const chain = Promise.all(changedKeys.map(k => teacherDoc(k).set({key: k, record: changed[k], updatedAt: now}))
+        .concat(deleted.map(k => teacherDoc(k).delete())));
     return chain.then(()=>{
         changedKeys.forEach(k=>{ lastSyncedJSON[k] = JSON.stringify(changed[k]); });
         deleted.forEach(k=>{ delete lastSyncedJSON[k]; });
