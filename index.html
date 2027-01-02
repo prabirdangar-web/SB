@@ -912,7 +912,7 @@ window.casMemoDateLine = function(){
                 <option value="ahm">AHM - ROPA-09: one addl. increment in old scale, then GP = AT's GP + AGP 200 (auto)</option>
                 <option value="hmjr">HM of Junior High School - ROPA-09: fixed just as AHM (AT's GP + AGP 200); ROPA-98: designation change + one addl. increment in same scale, no fitment</option>
                 <option value="hm">HM - High School (GP 5400; ROPA-98: one addl. increment in same scale then fit in 8000-13500; if AHM precedes, fixed straight from AT)</option>
-                <option value="revert">Reversion to AT (demotion) - pay protected (not reduced)</option>
+                <option value="revert">Reversion to AT (demotion) - pay as AT with normal increments</option>
                 <option value="recast">Recast as AT - AHM/HM benefit deducted, pay fixed as AT would have drawn (no protection)</option>
                 <option value="hmhs">HM - Higher Secondary School (ROPA-09: GP 5400 + AGP 200; ROPA-19: Level 16)</option>
             </select>
@@ -939,6 +939,7 @@ window.casMemoDateLine = function(){
         </div>
     </div>
     <div id="promoChainWrap">
+        <label class="inline-check"><input type="checkbox" id="revertProtect"> On reversion, protect the higher pay already drawn (leave unticked to follow A.T. pay)</label>
         <div id="promoExtraRows"></div>
         <div class="btn-group" style="margin:6px 0;">
             <button type="button" class="btn-print" onclick="addPromoRow()">+ Add Next Event (Higher Scale / AHM / HM ...)</button>
@@ -2251,7 +2252,7 @@ window.casMemoDateLine = function(){
                 slip = slipBoxHTML([
                     ['1. Pay drawn in the promoted post on ' + dtx + ' in scale ' + oldLbl, slipR(prot)],
                     ['2. Pay as A.T. would have drawn had no promotion / benefit been given', slipR(atPay)],
-                    ['3. ' + (ev.noProtect ? 'Benefit deducted; no pay protection' : 'Pay already drawn is protected (not reduced)'), slipR(pay)],
+                    ['3. ' + (ev.noProtect ? 'Pay as A.T. with normal increments (no pay protection)' : 'Pay already drawn is protected (not reduced)'), slipR(pay)],
                     ['Pay fixed w.e.f. ' + dtx, slipR(pay), 1]]);
             } else if (ev.designationOnly) {
                 /* designation only: no change in pay or increment date */
@@ -2498,7 +2499,7 @@ window.casMemoDateLine = function(){
     function prepPromoChain(promos, baseGp, doj, from, to, ropa, baseAgp) {
         const list = (promos || []).filter(p => p.date >= from && p.date <= to).map(p => ({ ...p, _orig: p }));
         const m18 = new Date(doj.getFullYear() + 18, doj.getMonth(), doj.getDate());
-        let prevGp = baseGp, prevDate = from, prevAgp = baseAgp || 0, atGp = baseGp - (baseAgp || 0), lastKind = null;
+        let prevGp = baseGp, prevDate = from, prevAgp = baseAgp || 0, atGp = (ropa === '09' && window.__atGp09) || baseGp - (baseAgp || 0), lastKind = null;
         list.forEach(p => {
             let eff = prevGp;
             if (p.kind === 'revert' || p.kind === 'recast') p.targetGp = atGp;
@@ -2510,9 +2511,11 @@ window.casMemoDateLine = function(){
             if (ropa === '98') {
                 // ROPA-98: AHM / HM(Jr) = designation change + ONE additional increment in the SAME scale (no fitment in higher scale).
                 // HM (High / Higher Sec.) = designation change + ONE additional increment in the same scale, then fitment in Rs.8000-13500 (GP 5400).
-                if (agpKind) p.targetGp = eff;
+                // HM (Jr) with GP 4800 has its own scale 6000-12000: fit there (minimum 6000) after the one increment.
+                const hmjr4800 = p.kind === 'hmjr' && p.targetGp === 4800 && eff < 4800;
+                if (agpKind && !hmjr4800) p.targetGp = eff;
                 else if ((p.kind === 'hm' || p.kind === 'hmhs') && eff !== 5400 && eff !== HM98_SCALE_KEY) p.targetGp = HM98_SCALE_KEY;
-                p.sameScaleIncr98 = sameScaleIncr98;
+                p.sameScaleIncr98 = sameScaleIncr98 && !hmjr4800;
             }
             if (ropa === '09') {
                 // AHM / HM(Jr): GP = AT's GP + AGP 200.  HM Higher Secondary: 5400 + AGP 200.
@@ -2526,7 +2529,7 @@ window.casMemoDateLine = function(){
             }
             // ROPA-19 has no AGP: AHM / HM(Jr) = same Level, designation change only.
             p.isRevert = (p.kind === 'revert' || p.kind === 'recast');
-            p.noProtect = (p.kind === 'recast');
+            p.noProtect = p.kind === 'recast' || (p.kind === 'revert' && !document.getElementById('revertProtect').checked);
             p.designationOnly = !p.isRevert && !sameScaleIncr98 && ((ropa === '19' && agpKind) || (p.targetGp === eff));
             // HM High -> HM Higher Secondary (ROPA-09 AGP-only / ROPA-19 designation-only): if the date falls between
             // 02-Jan and 30-Jun it is forcibly taken as 01-July of that year.
@@ -2958,7 +2961,7 @@ window.casMemoDateLine = function(){
                 slip98 = slipBoxHTML([
                     ['1. Pay drawn in the promoted post on ' + formatDate(ev.date) + ' in scale ' + ropa98ScaleLabel(_fxOldKey98), slipR(protBasic98)],
                     ['2. Pay as A.T. would have drawn had no promotion / benefit been given in scale ' + ropa98ScaleLabel(currentScaleKey), slipR(atPay98)],
-                    ['3. ' + (ev.noProtect ? 'Benefit deducted; no pay protection' : 'Pay already drawn is protected (not reduced)'), slipR(runningBasicPay)],
+                    ['3. ' + (ev.noProtect ? 'Pay as A.T. with normal increments (no pay protection)' : 'Pay already drawn is protected (not reduced)'), slipR(runningBasicPay)],
                     ['Pay fixed w.e.f. ' + formatDate(ev.date), slipR(runningBasicPay), 1]]);
             } else if (ev.isPromotion && ev.designationOnly) {
                 // Designation change only (same scale already in force): no increment, no re-fixation.
@@ -2986,7 +2989,7 @@ window.casMemoDateLine = function(){
                         + '<div class="slip-row"><span>2. Add one additional increment in the same scale (promotion / change of designation)</span><span>' + R(preChangeBasic) + '</span></div>'
                         + (fitScale
                             ? '<div class="slip-row"><span>3. Pay fitted in the HM scale ' + ropa98ScaleLabel(newScaleKey) + ' (corresponding to GP 5400)</span><span>' + R(runningBasicPay) + '</span></div>'
-                            : '<div class="slip-row"><span>3. No fitment benefit in higher scale; pay remains in the same scale ' + ropa98ScaleLabel(newScaleKey) + '</span><span>' + R(runningBasicPay) + '</span></div>')
+                            : '<div class="slip-row"><span>3. ' + (newScaleKey !== _fxOldKey98 ? 'Pay fitted in the higher scale ' + ropa98ScaleLabel(newScaleKey) + ' at the stage equal to or next above the pay at Sl. 2 (not below its minimum Rs. ' + newLadder[0] + ')' : 'No fitment benefit in higher scale; pay remains in the same scale ' + ropa98ScaleLabel(newScaleKey)) + '</span><span>' + R(runningBasicPay) + '</span></div>')
                         + '<div class="slip-row"><span class="slip-bold">Pay fixed w.e.f. ' + formatDate(ev.date) + '</span><span class="slip-bold">' + R(runningBasicPay) + '</span></div>'
                         + '</div>';
                 } else {
@@ -3056,6 +3059,8 @@ window.casMemoDateLine = function(){
             // ROPA-09 ONLY: AHM / HM (Jr) (GP of AT + AGP Rs.200) follows the same 02-Jan to 30-Jun rule as HM.
             const _isAhmKind09 = (p.kind === 'ahm' || p.kind === 'hmjr');
             const _hmOpt09 = (!p.designationOnly && !p.agpOnly && !p.isRevert && (_tLevel09 === 16 || _isAhmKind09) && isInPromoIncrWindow(p.date))
+                // Reverted on or before 01-July: no shift, the promotion counts from its actual date until reversion.
+                && !chain09.some(r => r.isRevert && r.date > p.date && r.date <= new Date(p.date.getFullYear(), 6, 1))
                 ? new Date(p.date.getFullYear(), 6, 1) : null;
             if (_hmOpt09 && !_isAhmKind09) {
                 pushEvent(_hmOpt09, { label: "INCREMENT", isAnnual: true, isHmAhmOptionIncrementRow: true, notionalDate: _hmOpt09 });
@@ -3201,10 +3206,13 @@ window.casMemoDateLine = function(){
                     agpLabel = 0;
                     runningBasicPay = runningBandPay + runningGp;
                 }
+                // Pay and Grade Pay come from the full A.T. ROPA-2009 table (fixed as A.T. on the option date, July increments only).
+                const atRow = (window.__atRows09 || []).filter(r => r.date <= ev.date).pop();
+                if (atRow) { runningBandPay = atRow.snapBandPay; runningGp = atRow.snapGp; runningAgp = 0; agpLabel = 0; runningBasicPay = runningBandPay + runningGp; }
                 // Recast / Reversion falling AFTER the 01-01-2006 option date but inside the ROPA-1998 notional window:
                 // the ROPA-98 timeline already holds the correct AT pay on this date (AHM / hm Jr High School / TIC BENEFIT DEDUCTED), so ROPA-09 pay
                 // = that ROPA-98 basic x 1.86 (rounded up to next Rs.10) + AT Grade Pay - same method as the 01-01-2006 fixation.
-                const r98rev = (!_isBg && ev.noProtect && Array.isArray(window.__ropa98FitRows) && ev.date > optionDate)
+                const r98rev = (!_isBg && ev.kind === 'recast' && Array.isArray(window.__ropa98FitRows) && ev.date > optionDate)
                     ? window.__ropa98FitRows.find(r => r.date.getTime() === ev.date.getTime() && /RECAST|REVERSION/i.test(r.label) && r.snapBasicPay)
                     : null;
                 if (r98rev) {
@@ -3340,7 +3348,7 @@ window.casMemoDateLine = function(){
                     </div>`;
             }
 
-            if (ev.isRevert && ev.noProtect) {
+            if (ev.isRevert && ev.kind === 'recast') {
                 const firstIdx = (ev.bgRows || []).filter(q => ev.bgFirstDate && q.date <= ev.bgFirstDate).length - 1;
                 const atRows = (ev.bgRows || []).filter((r, i) => !ev.bgFirstDate || i >= firstIdx);
                 const dniEv = events.slice(evIdx + 1).find(e => e.isAnnual);
@@ -3880,7 +3888,7 @@ window.casMemoDateLine = function(){
             {
                 let stJr = false;
                 promoChain.filter(pc => pc.date < snapAsOfDate).sort((a, b) => a.date - b.date).forEach(pc => {
-                    if (pc.kind === 'ahm' || pc.kind === 'hmjr') stJr = true;
+                    if (pc.kind === 'ahm' || pc.kind === 'hmjr') stJr = pc.date >= new Date(2006, 0, 1);   // AGP only if AT -> AHM / HM(Jr) took place within ROPA-09 (from 01.01.2006)
                     else if (['hm', 'hmhs', 'revert', 'recast'].includes(pc.kind)) stJr = false;
                 });
                 if (stJr) ropa09InitialAgp = AGP_AMOUNT;
@@ -3909,9 +3917,30 @@ window.casMemoDateLine = function(){
 
             window.__ropa98FitRows = (enableRopa98 && ropa09HasCarry) ? ropa98Rows : null;
             const ropa09Agp0 = ropa09HasCarry ? ropa09InitialAgp : 0;
-            const result09 = computeRopa09Timeline(doj, ropa09OptionDate, ropa09Gp + ropa09Agp0, ropa09BandPay, ropa09EndDate, promoChain.filter(pc => !hsHandled09_outer.includes(pc)), false, ropa09Agp0);
+            window.__atGp09 = null;
+        window.__atRows09 = null;
+        if (enableRopa98 && ropa09HasCarry) {
+            const promoted = ['promo', 'ahm', 'hmjr', 'hm', 'hmhs'];
+            let inPost = false;
+            promoChain.filter(pc => pc.date < ropa09OptionDate).sort((a, b) => a.date - b.date).forEach(pc => {
+                if (promoted.includes(pc.kind)) inPost = true; else if (pc.kind === 'revert' || pc.kind === 'recast') inPost = false;
+            });
+            if (inPost) {
+                const sc = parseInt(document.getElementById('ropa98Scale').value, 10), basic = parseInt(document.getElementById('ropa98BasicPay').value, 10);
+                const asAt = computeRopa98Timeline(doj, new Date(document.getElementById('ropa98OptionDate').value), sc, basic, dor < ROPA98_CUTOFF ? dor : ROPA98_CUTOFF,
+                    promoChain.filter(pc => !promoted.includes(pc.kind) && pc.kind !== 'revert' && pc.kind !== 'recast'), true);
+                const atSnap = getRopa98SnapshotAsOf(asAt.rows, basic, sc, ropa09OptionDate), atGp = gpOfScaleKey98(atSnap.scaleKey);
+                const atBand = Math.max(ceilToNext10(atSnap.basic * ROPA98_TO_09_FACTOR), minEntryPayBand09[atGp] || 0);
+                window.__atGp09 = atGp;
+                window.__atRows09 = computeRopa09Timeline(doj, ropa09OptionDate, atGp, atBand, ropa09EndDate,
+                    promoChain.filter(pc => !promoted.includes(pc.kind) && pc.kind !== 'revert' && pc.kind !== 'recast' && !hsHandled09_outer.includes(pc)), true, 0).rows;
+            }
+        }
+        const result09 = computeRopa09Timeline(doj, ropa09OptionDate, ropa09Gp + ropa09Agp0, ropa09BandPay, ropa09EndDate, promoChain.filter(pc => !hsHandled09_outer.includes(pc)), false, ropa09Agp0);
             window.__ropa98FitRows = null;
             ropa09Rows = result09.rows;
+            window.__atGp09 = null;
+            window.__atRows09 = null;
             appendCessationNoteToLastRow(ropa09Rows, ropa09EndDate);
 
             axData.ropa09Gp = ropa09Gp;
@@ -7491,7 +7520,7 @@ else setTimeout(ropaRestoreLastTeacher, 0);
     }
     function scale90() { return optText('ropa90Scale'); }
     function scale98() {
-        const k = val('ropa98Scale');
+        const k = document.getElementById('ropa98Scale').value;
         try { if (typeof matrixData98 !== 'undefined' && matrixData98[k]) return ladderToScale(matrixData98[k]); } catch (e) {}
         return optText('ropa98Scale');
     }
@@ -7557,14 +7586,14 @@ else setTimeout(ropaRestoreLastTeacher, 0);
         if (r === '90') {
             eff = val('ropa90StartDate') || doj; scale = scale90(); pay = val('ropa90BasicPay');
         } else if (r === '98') {
-            eff = val('ropa98OptionDate') || doj; scale = scale98(); pay = val('ropa98BasicPay');
+            eff = document.getElementById('ropa98OptionDate').value || doj; scale = scale98(); pay = document.getElementById('ropa98BasicPay').value;
             if (on('enableRopa90')) { pLab = 'ROPA-90'; pScale = scale90(); pPay = val('ropa90BasicPay'); }
         } else if (r === '09') {
             eff = val('ropa09OptionDate');
             const f = first(window.CAS_ropa09Rows);
             scale = f ? f.scaleStr : ('Pay Band + Grade Pay ' + val('ropa09GradePay'));
             pay = f ? f.basicDisplay : val('ropa09BandPay');
-            if (on('enableRopa98')) { const l = last(window.CAS_ropa98Rows); pLab = 'ROPA-98'; pScale = scale98(); pPay = l ? l.basicDisplay : val('ropa98BasicPay'); }
+            if (on('enableRopa98')) { const l = last(window.CAS_ropa98Rows); pLab = 'ROPA-98'; pScale = scale98(); pPay = l ? l.basicDisplay : document.getElementById('ropa98BasicPay').value; }
         } else {
             eff = val('ropa19OptionDate');
             const f = first(window.CAS_ropa19Rows);
@@ -8323,7 +8352,7 @@ table.fxf-emol table td{text-align:left;border:none}
             case 'hmjr': return 'HM in Jr. High School (fixed as AHM)';
             case 'hm': return 'HM in X+ High School';
             case 'hmhs': return 'HM in H.S. (X+2) School';
-            case 'revert': return 'A.T. (REVERSION - PAY PROTECTED)';
+            case 'revert': return document.getElementById('revertProtect').checked ? 'A.T. (REVERSION - PAY PROTECTED)' : 'A.T. (REVERSION)';
             case 'recast': return 'A.T. (AHM / HM BENEFIT DEDUCTED)';
             case 'highscale': return 'HIGHER SCALE';
             case 'promo': return 'PROMOTION';
@@ -8550,7 +8579,7 @@ table.fxf-emol table td{text-align:left;border:none}
             const f = row.fx19; kind = f.kind; level = f.newLevel; basic = f.newBasic;
             items = [
                 axRow(5, 'Basic Pay (Band Pay + Grade Pay) in the existing pay structure as on ' + dot(row.date), 'Rs. ' + n0(f.oldBasic) + ' (Level ' + f.oldLevel + ')', { colon: 1 }),
-                axRow(6, 'Pay re-fixed as A.T. in Level <b>' + f.newLevel + '</b>' + (f.noProtect ? ' (AHM / HM benefit deducted - no protection)' : ' (pay drawn protected, if higher)'), 'Rs. ' + n0(f.newBasic) + ' (Cell ' + esc(f.cell) + ')', { colon: 1 })
+                axRow(6, 'Pay re-fixed as A.T. in Level <b>' + f.newLevel + '</b>' + (f.noProtect ? ' (pay as A.T., no protection)' : ' (pay drawn protected, if higher)'), 'Rs. ' + n0(f.newBasic) + ' (Cell ' + esc(f.cell) + ')', { colon: 1 })
             ];
         } else {
             const pd = row.promoDetail; kind = pd.kind; level = pd.targetLevel; basic = pd.fittedValue;
